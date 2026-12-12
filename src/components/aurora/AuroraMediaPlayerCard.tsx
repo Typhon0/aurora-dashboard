@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useCallback } from "react";
 import { toast } from "sonner";
+import { brandIcon } from "../../lib/entityIcon";
 import { cn } from "../../lib/utils";
 import { Card } from "../ui/card";
 
@@ -43,6 +44,12 @@ export function AuroraMediaPlayerCard({
 	const mediaContentType = entity.attributes.media_content_type || "";
 	const entityPicture = entity.attributes.entity_picture;
 	const appName = entity.attributes.app_name || "";
+	const brand = brandIcon({
+		appName: String(entity.attributes.app_name ?? ""),
+		source: String(entity.attributes.source ?? ""),
+		entityId,
+	});
+	const AppIcon = brand.icon;
 
 	// Determine media type
 	const isMusic = mediaContentType.includes("music") || mediaArtist;
@@ -248,8 +255,9 @@ export function AuroraMediaPlayerCard({
 
 			{/* Top Bar: App Icon/Name */}
 			<div className="absolute top-0 left-0 right-0 p-5 flex justify-between items-start z-10">
-				<div className="px-2 py-1 rounded-md bg-black/30 backdrop-blur-md text-[10px] uppercase tracking-wider font-bold text-white/70 border border-white/5">
-					{appName || "Media"}
+				<div className="px-2 py-1 rounded-md bg-black/30 backdrop-blur-md text-[10px] uppercase tracking-wider font-bold text-white/70 border border-white/5 flex items-center gap-1.5">
+					<AppIcon className="w-3 h-3" aria-hidden="true" />
+					{brand.label || appName || "Media"}
 				</div>
 				{/* Like/Heart Button (Mock) */}
 				<button className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white transition-colors backdrop-blur-md">

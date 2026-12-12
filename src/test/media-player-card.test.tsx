@@ -26,4 +26,31 @@ describe("media player card", () => {
 		expect(root?.className).toContain("flex-row");
 		expect(screen.getByText("Séjour")).toBeInTheDocument();
 	});
+
+	it("labels the app with its brand, not the raw integration value", () => {
+		renderAurora(
+			<AuroraMediaPlayerCard
+				entityId={"media_player.salon" as never}
+				variant="immersive"
+			/>,
+			{
+				resetEntities: true,
+				entities: [
+					{
+						entity_id: "media_player.salon",
+						state: "playing",
+						attributes: {
+							friendly_name: "Séjour",
+							app_name: "spotify",
+							media_title: "Nightcall",
+							media_content_type: "music",
+						},
+					},
+				],
+			},
+		);
+
+		expect(screen.getByText("Spotify")).toBeInTheDocument();
+		expect(screen.queryByText("spotify")).toBeNull();
+	});
 });

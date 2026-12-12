@@ -283,6 +283,10 @@ export const cardFixtureConfig: Record<CardType, CardConfig> = {
 	scene: card("scene", { entityId: "scene.movie", size: "button" }),
 	select: card("select", { entityId: "select.mode", size: "button" }),
 	sensor: card("sensor", { entityId: "sensor.temperature", size: "button" }),
+	actions: card("actions", {
+		entityIds: ["script.movie_time", "scene.good_night"],
+		size: "feature",
+	}),
 	status_list: card("status_list", {
 		entityIds: ["alarm_control_panel.home", "lock.front_door"],
 		size: "feature",

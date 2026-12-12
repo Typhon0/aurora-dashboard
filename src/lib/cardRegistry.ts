@@ -41,6 +41,7 @@ export type CardSize =
 export type CardSelectionMode = "none" | "single" | "multi";
 
 export type CardType =
+	| "actions"
 	| "alarm"
 	| "area"
 	| "binary_sensor"
@@ -302,6 +303,14 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		label: "Entities List",
 		icon: List,
 		domain: "*",
+		selectionMode: "multi",
+		defaultSize: "feature",
+	},
+	{
+		type: "actions",
+		label: "Action Bar",
+		icon: Play,
+		domain: ["script", "scene", "button", "input_button"],
 		selectionMode: "multi",
 		defaultSize: "feature",
 	},

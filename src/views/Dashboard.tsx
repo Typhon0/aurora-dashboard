@@ -17,6 +17,7 @@ import { AddCardDialog } from "../components/aurora/AddCardDialog";
 import { AuroraErrorBoundary } from "../components/aurora/base/AuroraErrorBoundary";
 import { DashboardHeaderStatus } from "../components/aurora/DashboardHeaderStatus";
 import {
+	AuroraActionBarCard,
 	AuroraAlarmCard,
 	AuroraAreaCard,
 	AuroraBinarySensorCard,
@@ -337,6 +338,14 @@ export const MemoizedGridCard = memo(
 						<AuroraEntitiesCard
 							entityIds={multiIds}
 							title={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "actions":
+					return (
+						<AuroraActionBarCard
+							title={config.title}
+							entityIds={multiIds}
 							className={commonClasses}
 						/>
 					);

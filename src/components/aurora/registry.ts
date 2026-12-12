@@ -1,6 +1,7 @@
 // Central typed registry for Aurora cards (for dynamic rendering / introspection)
 // This also provides a single place to attach metadata later (capabilities, domains, etc.)
 
+export * from "./AuroraActionBarCard";
 export * from "./AuroraAlarmCard";
 export * from "./AuroraAreaCard";
 export * from "./AuroraBinarySensorCard";

@@ -7,6 +7,7 @@ import { cardFixtureConfig, demoEntities } from "./fixtures";
 import { renderAurora } from "./utils/renderAurora";
 
 const EXPECTED_TILE_TYPES = [
+	"actions",
 	"alarm",
 	"area",
 	"binary_sensor",

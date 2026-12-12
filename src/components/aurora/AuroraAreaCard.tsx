@@ -53,6 +53,8 @@ function tileIcon(entityId: string, deviceClass: string) {
 
 /** Binary sensors read as physical states rather than on/off. */
 function describeState(state: string, deviceClass: string): string {
+	if (state === "unavailable") return "Offline";
+	if (state === "unknown") return "—";
 	const closedClass =
 		deviceClass === "door" ||
 		deviceClass === "window" ||
@@ -84,6 +86,7 @@ function RoomTile({ entityId }: { entityId: EntityName }) {
 		typeof unit === "string" && Number.isFinite(numeric)
 			? `${Number(numeric.toFixed(1))}${unit}`
 			: describeState(entity.state, deviceClass);
+	const offline = entity.state === "unavailable" || entity.state === "unknown";
 	const active =
 		entity.state === "on" ||
 		entity.state === "playing" ||
@@ -98,7 +101,7 @@ function RoomTile({ entityId }: { entityId: EntityName }) {
 	return (
 		<button
 			type="button"
-			disabled={!actionable}
+			disabled={!actionable || offline}
 			onClick={() => {
 				if (!actionable) return;
 				void service.toggle({ target: entityId }).catch(() => {});

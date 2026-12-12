@@ -38,6 +38,25 @@ describe("room card", () => {
 		expect(screen.getByText("21.4°C")).toBeInTheDocument();
 	});
 
+	it("does not print a raw integration state", () => {
+		renderAurora(
+			<AuroraAreaCard title="Salon" entityIds={["light.ghost"] as never} />,
+			{
+				resetEntities: true,
+				entities: [
+					{
+						entity_id: "light.ghost",
+						state: "unavailable",
+						attributes: { friendly_name: "Ampoule" },
+					},
+				],
+			},
+		);
+
+		expect(screen.getByText("Offline")).toBeInTheDocument();
+		expect(screen.queryByText("unavailable")).toBeNull();
+	});
+
 	it("toggles a light but leaves a sensor alone", () => {
 		const onCallService = vi.fn();
 		renderAurora(

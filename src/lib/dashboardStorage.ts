@@ -105,6 +105,7 @@ export function normalizeCards(raw: unknown): CardConfig[] {
 
 export function normalizeLayout(raw: unknown, cards: CardConfig[]): Layout {
 	const known = new Set(cards.map((card) => card.id));
+	const byId = new Map(cards.map((card) => [card.id, card]));
 	const items: LayoutItem[] = [];
 
 	if (Array.isArray(raw)) {
@@ -120,12 +121,15 @@ export function normalizeLayout(raw: unknown, cards: CardConfig[]): Layout {
 			) {
 				continue;
 			}
+			const size = CARD_SIZES[byId.get(entry.i)?.size ?? "widget"];
 			items.push({
 				i: entry.i,
 				x: entry.x as number,
 				y: entry.y as number,
 				w: entry.w as number,
 				h: entry.h as number,
+				minW: size.minW,
+				minH: size.minH,
 			});
 		}
 	}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CardConfig } from "@/lib/cardRegistry";
+import { buildDashboardFromEntities } from "@/lib/dashboardBuilder";
 import {
 	addCardToDashboard,
 	LAYOUT_STORAGE_KEY,
@@ -62,6 +63,33 @@ describe("dashboardStorage", () => {
 		expect(loadDashboard(fakeStorage(), [camera]).cards).toEqual([camera]);
 		const cleared = fakeStorage({ "aurora-dashboard-cards-v1": "[]" });
 		expect(loadDashboard(cleared, [camera]).cards).toEqual([]);
+	});
+
+	it("gives every generated card a position that survives a reload", () => {
+		const storage = fakeStorage();
+		const seeded = buildDashboardFromEntities({
+			"sensor.temperature": {
+				entity_id: "sensor.temperature",
+				state: "21.5",
+				attributes: { friendly_name: "Salon", device_class: "temperature" },
+			} as never,
+			"weather.home": {
+				entity_id: "weather.home",
+				state: "sunny",
+				attributes: { friendly_name: "Maison" },
+			} as never,
+		});
+
+		const first = loadDashboard(storage, seeded);
+		expect(first.layout).toHaveLength(seeded.length);
+		for (const item of first.layout) {
+			expect(Number.isFinite(item.x) && Number.isFinite(item.y)).toBe(true);
+			expect(item.w).toBeGreaterThan(0);
+			expect(item.h).toBeGreaterThan(0);
+		}
+
+		saveDashboard(storage, first);
+		expect(loadDashboard(storage)).toEqual(first);
 	});
 
 	it("survives corrupt JSON and unknown sizes/types", () => {

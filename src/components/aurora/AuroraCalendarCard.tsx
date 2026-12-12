@@ -277,7 +277,12 @@ export const AuroraCalendarCard: React.FC<AuroraCalendarCardProps> = ({
 			} catch (err) {
 				// Some calendar integrations expose a state but no event API; Home
 				// Assistant answers 404 and the tile should say so plainly.
-				const message = err instanceof Error ? err.message : "";
+				const message =
+					err instanceof Error
+						? err.message
+						: typeof err === "string"
+							? err
+							: "";
 				setError(
 					/not found|404/i.test(message)
 						? "This calendar does not provide events"

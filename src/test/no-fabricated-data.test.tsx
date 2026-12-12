@@ -16,7 +16,7 @@ describe("no fabricated data in live cards", () => {
 
 	it("never calls Math.random from a card", () => {
 		const offenders = Object.entries(cardSources)
-			.filter(([, source]) => source.includes("Math.random("))
+			.filter(([, source]) => source.includes("Math.random"))
 			.map(([file]) => file);
 		expect(offenders).toEqual([]);
 	});

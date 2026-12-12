@@ -10,7 +10,10 @@ import { HassConnectFake } from "./HassConnectFake";
 // Resolve before the first paint so the demo never flashes blurred glass.
 initPerformanceProfile();
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+const root = document.getElementById("root");
+if (!root) throw new Error("Missing #root element in demo.html");
+
+ReactDOM.createRoot(root).render(
 	<React.StrictMode>
 		<ThemeProvider defaultTheme="dark">
 			<HassConnectFake>

@@ -520,9 +520,14 @@ export const AuroraFamilyCard: React.FC<AuroraFamilyCardProps> = ({
 						</div>
 
 						{/* Map credit */}
-						<div className="absolute bottom-2 right-2 pointer-events-none text-[10px] text-white/60">
+						<a
+							href="https://www.openstreetmap.org/copyright"
+							target="_blank"
+							rel="noreferrer"
+							className="absolute bottom-2 right-2 text-[10px] text-white/60 hover:text-white/80 transition-colors"
+						>
 							© OpenStreetMap contributors © CARTO
-						</div>
+						</a>
 					</div>
 
 					{/* Bottom Sheet Content */}

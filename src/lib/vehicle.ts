@@ -45,8 +45,10 @@ function candidateIds(
 	if (!relatedEntityIds || relatedEntityIds.length === 0) {
 		const stem = vehicleStem(primaryEntityId);
 		if (stem) {
+			// `car_` matches sensor.car_battery but not sensor.carbon_dioxide.
+			const prefix = `${stem}_`;
 			for (const id of Object.keys(entities)) {
-				if (id.toLowerCase().includes(stem)) ids.add(id);
+				if (id.toLowerCase().includes(prefix)) ids.add(id);
 			}
 		}
 	}

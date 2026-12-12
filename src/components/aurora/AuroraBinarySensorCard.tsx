@@ -179,7 +179,10 @@ export const AuroraBinarySensorCard: React.FC<AuroraBinarySensorCardProps> = ({
 	// Determine if active based on state or provided activeStates
 	const isActive = activeStates.includes(entity.state);
 
-	const lastChanged = new Date(entity.last_changed || Date.now());
+	const fallbackChangedAt = useMemo(() => Date.now(), []);
+	const lastChangedMs = new Date(
+		entity.last_changed || fallbackChangedAt,
+	).getTime();
 	const friendlyName =
 		titleOverride || entity.attributes.friendly_name || entityId;
 	const config = detectSensorType(entity.attributes.device_class);
@@ -208,7 +211,7 @@ export const AuroraBinarySensorCard: React.FC<AuroraBinarySensorCardProps> = ({
 	const [timeSince, setTimeSince] = useState<string>("");
 	useEffect(() => {
 		const updateTime = () => {
-			const diff = Math.floor((Date.now() - lastChanged.getTime()) / 1000);
+			const diff = Math.floor((Date.now() - lastChangedMs) / 1000);
 			if (diff < 60) setTimeSince(`${diff}s`);
 			else if (diff < 3600) setTimeSince(`${Math.floor(diff / 60)}m`);
 			else if (diff < 86400) setTimeSince(`${Math.floor(diff / 3600)}h`);
@@ -217,7 +220,7 @@ export const AuroraBinarySensorCard: React.FC<AuroraBinarySensorCardProps> = ({
 		updateTime();
 		const interval = setInterval(updateTime, 60000);
 		return () => clearInterval(interval);
-	}, [lastChanged]);
+	}, [lastChangedMs]);
 
 	const handleOpen = () => {
 		haptic.light();

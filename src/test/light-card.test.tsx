@@ -30,6 +30,8 @@ describe("light card capabilities", () => {
 				},
 			],
 		});
-		expect(caps.getLightCapabilities).toHaveBeenCalled();
+		expect(caps.getLightCapabilities).toHaveBeenCalledWith(
+			expect.objectContaining({ entity_id: "light.lamp" }),
+		);
 	});
 });

@@ -168,7 +168,9 @@ export const AuroraGarbageCollectionCard: React.FC<
 
 	// Pickups already taken out stay checked across reloads.
 	useEffect(() => {
-		setCompletedIds(loadChecklist(localStorage, targetEntity ?? ""));
+		setCompletedIds(
+			targetEntity ? loadChecklist(localStorage, targetEntity) : [],
+		);
 	}, [targetEntity]);
 
 	const loadCalendarPickups = useCallback(async () => {
@@ -336,10 +338,16 @@ export const AuroraGarbageCollectionCard: React.FC<
 	const handleDragEnd = (_event: unknown, info: PanInfo) => {
 		if (info.offset.x > 100 && nextBins.length > 0) {
 			hapticHeavy();
+			const added = nextBins
+				.map((bin) => bin.id)
+				.filter((id) => !completedIds.includes(id));
+			if (!targetEntity) {
+				setCompletedIds([...completedIds, ...added]);
+				return;
+			}
 			let next = completedIds;
-			for (const bin of nextBins) {
-				if (completedIds.includes(bin.id)) continue;
-				next = toggleChecklist(localStorage, targetEntity ?? "", bin.id);
+			for (const id of added) {
+				next = toggleChecklist(localStorage, targetEntity, id);
 			}
 			setCompletedIds(next);
 		}

@@ -147,12 +147,12 @@ export function loadDashboard(
 	storage: StorageReader,
 	defaults: CardConfig[] = [],
 ): DashboardState {
-	let cards: CardConfig[] = [];
+	let cards: CardConfig[] = defaults;
 	let rawLayout: unknown = [];
 
 	try {
 		const savedCards = storage.getItem(CARDS_STORAGE_KEY);
-		cards = savedCards ? normalizeCards(JSON.parse(savedCards)) : defaults;
+		if (savedCards) cards = normalizeCards(JSON.parse(savedCards));
 	} catch (error) {
 		console.error("Failed to load cards config", error);
 	}

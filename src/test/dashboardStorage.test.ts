@@ -70,6 +70,8 @@ describe("dashboardStorage", () => {
 			"aurora-dashboard-layout-v1": "[]",
 		});
 		expect(() => loadDashboard(storage)).not.toThrow();
+		// Corrupt cards must not silently empty the dashboard.
+		expect(loadDashboard(storage, [camera]).cards).toEqual([camera]);
 
 		expect(
 			normalizeCards([

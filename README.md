@@ -146,90 +146,79 @@ Add new tokens in `:root` / `.dark`, then expose via `tailwind.config.js` `exten
 
 ## Development
 
-Install deps (Bun recommended):
+Install deps (pnpm is the only supported package manager):
 
 ```bash
-bun install
+pnpm install
 ```
 
-Run dev server:
+Run the dev server (reads `VITE_HA_URL` / `VITE_HA_TOKEN` from `.env` and
+serves them as `/config.js`):
 
 ```bash
-bun dev
+pnpm dev
 ```
 
 ### Demo Mode (Offline Mock Home Assistant)
 
-You can launch Aurora in a zero-config offline demo that mocks a Home Assistant backend using the upstream `hass-connect-fake` implementation (entity store + services + drifting state updates).
-
-Why this approach?
-
-- No conditional logic in card components
-- Real `@hakit/core` APIs (hooks/selectors) – exercised exactly as production
-- Automatic fake entities covering lights, media players, climate, weather, covers, scenes, sensors, vacuum, alarm, persons, etc.
-
-Enable demo mode via an environment variable consumed by Vite:
+The demo is a separate entry point, `demo.html`, so the production bundle
+never contains the fake connection or the demo dashboard.
 
 ```bash
-VITE_DEMO=1 bun dev
+pnpm demo
 ```
 
-Or use the convenience script:
-
-```bash
-bun demo
-```
-
-What it does internally:
-
-- `vite.config.ts` conditionally aliases `@hakit/core` to `./ha-component-kit/hass-connect-fake/index.tsx` when `VITE_DEMO=1`
-- `App.tsx` checks `import.meta.env.VITE_DEMO` and renders `DemoDashboard` (a curated gallery of all Aurora cards)
+- `src/demo/entry.tsx` mounts `ThemeProvider` → `HassConnectFake` →
+  `DemoDashboard`, plus the shared toaster
+- `src/demo/HassConnectFake.tsx` seeds the store from `src/mocks/` and lets
+  `useDemoEntityTicker` drift a few values so the UI looks alive
 - No network calls to a real Home Assistant instance are made
+- `pnpm build` runs `scripts/assert-no-demo-bundle.mjs`, which fails if a
+  `DemoDashboard-*` or `HassConnectFake-*` chunk reaches `dist/assets`
 
 Adding / adjusting demo entities:
 
-- Source for fake entities lives in: `ha-component-kit/hass-connect-fake/mocks/mockEntities.ts`
-- Update or extend mocks there; restart dev server to reflect changes
-- If you add entirely new domains, ensure the factory (e.g. `createLight`) exists or mirror an existing one
+- Source for fake entities lives in `src/mocks/mockEntities.ts`
+- Update or extend mocks there; restart the dev server to reflect changes
 
 Limitations / placeholders:
 
-- Some placeholder entity ids in `DemoDashboard.tsx` (e.g. fan, lock, number, select, timer) are not yet present in the upstream fake set – those cards will show fallback or error until mocks are added
+- Some placeholder entity ids in `DemoDashboard.tsx` are not present in the
+  fake set; those cards show their fallback state
 - Service side effects are simulated in-memory only
 
-Exiting demo mode:
+### Connecting to Home Assistant
+
+Credentials are resolved at runtime from `/config.js`, never baked into the
+image or the bundle.
+
+Dev: put these in `.env` (git-ignored) and run `pnpm dev`.
 
 ```bash
-bun dev # (without VITE_DEMO)
+VITE_HA_URL=https://your-ha-instance
+VITE_HA_TOKEN=LONG_LIVED_ACCESS_TOKEN
 ```
 
-Connecting to a real Home Assistant later:
-
-1. Set environment variables (e.g. in `.env.local`):
-
-- `VITE_HA_URL=https://your-ha-instance`
-- `VITE_HA_TOKEN=LONG_LIVED_ACCESS_TOKEN`
-
-2. Run `bun dev` (ensure `VITE_DEMO` is NOT set)
-
-3. `App` will mount `HassConnect` and render `Dashboard`
-
-Troubleshooting:
-
-- If cards show `entity_not_found` in demo mode: verify the entity id mapping in `DemoDashboard.tsx` matches those in `mockEntities.ts`
-- If type errors reference `@hakit/core` while in demo mode: stop and restart dev server so the alias is applied from a clean process
-- If adding new mocks, ensure they produce a valid `HassEntities` fragment (object keyed by `entity_id`)
-
-Run tests:
+Production:
 
 ```bash
-bun test
+docker build -t aurora-dashboard .
+docker run -d -p 8080:80 \
+  -e HA_URL=https://your-ha-instance \
+  -e HA_TOKEN=LONG_LIVED_ACCESS_TOKEN \
+  aurora-dashboard
 ```
 
-Build:
+The nginx entrypoint writes `/config.js` from those variables at container
+start; see `SECURITY.md` for the threat model.
+
+Checks and build:
 
 ```bash
-bun run build
+pnpm typecheck   # tsc -b --noEmit
+pnpm check       # biome check src/ vite.config.ts vitest.config.ts
+pnpm test        # vitest run
+pnpm build       # typecheck + vite build + demo-chunk guard
 ```
 
 ## Shared Components

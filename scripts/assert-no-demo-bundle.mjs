@@ -1,7 +1,12 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const assetsDir = join(process.cwd(), "dist", "assets");
+
+if (!existsSync(assetsDir)) {
+	console.error(`No build output at ${assetsDir}; run the build first.`);
+	process.exit(1);
+}
 const demoChunkPrefixes = ["DemoDashboard-", "HassConnectFake-"];
 
 const leaked = readdirSync(assetsDir).filter((name) =>

@@ -38,19 +38,60 @@ describe("groupByRoom", () => {
 		});
 	});
 
-	it("ranks controllable tiles above sensors and caps the section", () => {
+	it("ranks controllable tiles above sensors", () => {
 		const rooms = group([
 			entity("sensor.salon_temperature", "21", { device_class: "temperature" }),
 			entity("light.lampe_salon"),
 			entity("switch.salon_prise"),
 			entity("light.salon_girlande"),
-			entity("light.salon_spot"),
-			entity("light.salon_liseuse"),
 		]);
 
-		expect(rooms[0].entityIds).toHaveLength(4);
-		expect(rooms[0].entityIds[0]).toBe("light.lampe_salon");
-		expect(rooms[0].entityIds).not.toContain("sensor.salon_temperature");
+		// Round-robin: one tile per domain first, then the extras.
+		expect(rooms[0].entityIds).toEqual([
+			"light.lampe_salon",
+			"switch.salon_prise",
+			"sensor.salon_temperature",
+			"light.salon_girlande",
+		]);
+	});
+
+	it("keeps up to eight tiles, including the boiler and timers", () => {
+		const rooms = group([
+			entity("light.spot_buanderie"),
+			entity("sensor.seche_linge", "idle", {
+				friendly_name: "Buanderie Sèche-linge",
+			}),
+			entity("climate.buanderie_heating", "heat"),
+			entity("water_heater.buanderie_hot_water", "eco", {
+				friendly_name: "Ballon ECS",
+			}),
+			entity("timer.buanderie_boost", "active"),
+			entity("script.buanderie_cycle", "off"),
+			...Array.from({ length: 6 }, (_, i) =>
+				entity(`light.buanderie_led_${i}`),
+			),
+		]);
+
+		expect(rooms[0].entityIds).toHaveLength(8);
+		expect(rooms[0].entityIds).toContain("water_heater.buanderie_hot_water");
+		expect(rooms[0].entityIds).toContain("timer.buanderie_boost");
+		expect(rooms[0].entityIds).toContain("script.buanderie_cycle");
+		// The dryer's state sensor is a filler: the section is already full.
+		expect(rooms[0].entityIds).not.toContain("sensor.seche_linge");
+	});
+
+	it("borrows a diagnostic tile when a section is thin", () => {
+		const rooms = group([
+			entity("light.buanderie_spot"),
+			entity("sensor.seche_linge", "idle", {
+				friendly_name: "Buanderie Sèche-linge",
+			}),
+		]);
+
+		expect(rooms[0].entityIds).toEqual([
+			"light.buanderie_spot",
+			"sensor.seche_linge",
+		]);
 	});
 
 	it("ignores unnamed, appliance and unroomed entities", () => {

@@ -52,8 +52,15 @@ const TILE_DOMAINS = [
 	"cover",
 	"fan",
 	"vacuum",
+	"water_heater",
+	"lock",
+	"scene",
 	"binary_sensor",
 	"sensor",
+	"timer",
+	"number",
+	"select",
+	"script",
 ];
 
 /** Matched against the slug and the friendly name, in this order. */
@@ -79,7 +86,7 @@ const ROOMS: { key: string; match: RegExp; name: string; subtitle: string }[] =
 		},
 		{
 			key: "chambre",
-			match: /chambre|bedroom|chevet|nightstand/,
+			match: /chambre|bedroom|chevet|nightstand|bedside/,
 			name: "Chambre",
 			subtitle: "Nuit & confort",
 		},
@@ -109,7 +116,13 @@ const ROOMS: { key: string; match: RegExp; name: string; subtitle: string }[] =
 		},
 	];
 
-export const MAX_ROOM_TILES = 4;
+export const MAX_ROOM_TILES = 8;
+
+/** A section below this many primary tiles borrows diagnostic ones. */
+const MIN_ROOM_TILES = 4;
+
+/** Configuration entities: useful as a fallback, noise in a full section. */
+const FILLER_DOMAINS = new Set(["number", "select"]);
 
 const entityDomain = (entity: HassEntity) =>
 	entity.entity_id.split(".")[0] ?? "";
@@ -137,9 +150,6 @@ export function isRoomTile(entity: HassEntity): boolean {
 	if (!isMeaningfulName(entity)) return false;
 	const domain = entityDomain(entity);
 	if (!TILE_DOMAINS.includes(domain)) return false;
-	if (domain === "sensor" && !TILE_SENSOR_CLASSES.has(deviceClass(entity))) {
-		return false;
-	}
 	if (
 		domain === "binary_sensor" &&
 		!TILE_BINARY_CLASSES.has(deviceClass(entity))
@@ -189,16 +199,49 @@ export function groupByRoom(
 	for (const definition of ROOMS) {
 		const bucket = buckets.get(definition.key);
 		if (!bucket || bucket.length === 0) continue;
-		const ranked = bucket
-			.slice()
-			.sort((a, b) => {
-				const rank =
-					TILE_DOMAINS.indexOf(entityDomain(a)) -
-					TILE_DOMAINS.indexOf(entityDomain(b));
-				return rank !== 0 ? rank : a.entity_id.localeCompare(b.entity_id);
-			})
-			.slice(0, maxTiles)
-			.map((entity) => entity.entity_id);
+		// Round-robin across domains so a room with seven lights still shows its
+		// boiler. Configuration entities (select/number, classless sensors) only
+		// fill a section that would otherwise be sparse.
+		const domainRank = (entity: HassEntity) =>
+			TILE_DOMAINS.indexOf(entityDomain(entity));
+		const isFiller = (entity: HassEntity) => {
+			const domain = entityDomain(entity);
+			if (FILLER_DOMAINS.has(domain)) return true;
+			return (
+				domain === "sensor" && !TILE_SENSOR_CLASSES.has(deviceClass(entity))
+			);
+		};
+		const order = (a: HassEntity, b: HassEntity) => {
+			const rank = domainRank(a) - domainRank(b);
+			return rank !== 0 ? rank : a.entity_id.localeCompare(b.entity_id);
+		};
+
+		const primaryGroups = new Map<string, HassEntity[]>();
+		for (const entity of bucket.filter((item) => !isFiller(item)).sort(order)) {
+			const list = primaryGroups.get(entityDomain(entity)) ?? [];
+			list.push(entity);
+			primaryGroups.set(entityDomain(entity), list);
+		}
+		const filler = bucket.filter(isFiller).sort(order);
+
+		const picked: HassEntity[] = [];
+		for (let round = 0; picked.length < maxTiles; round += 1) {
+			let added = false;
+			for (const domain of TILE_DOMAINS) {
+				const entity = primaryGroups.get(domain)?.[round];
+				if (!entity) continue;
+				picked.push(entity);
+				added = true;
+				if (picked.length >= maxTiles) break;
+			}
+			if (!added) break;
+		}
+		for (const entity of filler) {
+			if (picked.length >= MIN_ROOM_TILES) break;
+			picked.push(entity);
+		}
+
+		const ranked = picked.map((entity) => entity.entity_id);
 
 		rooms.push({
 			key: definition.key,

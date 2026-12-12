@@ -34,7 +34,9 @@ export type CardSize =
 	| "control"
 	| "widget"
 	| "feature"
-	| "bigsquare";
+	| "bigsquare"
+	| "tall"
+	| "xtall";
 
 export type CardSelectionMode = "none" | "single" | "multi";
 

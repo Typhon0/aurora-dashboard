@@ -12,6 +12,8 @@ export const CARD_SIZES: Record<
 	control: { w: 1, h: 1, minW: 1, minH: 1 },
 	widget: { w: 1, h: 1, minW: 1, minH: 1 },
 	bigsquare: { w: 2, h: 2, minW: 2, minH: 2 },
+	tall: { w: 2, h: 3, minW: 2, minH: 3 },
+	xtall: { w: 2, h: 4, minW: 2, minH: 4 },
 	feature: { w: 2, h: 1, minW: 2, minH: 1 },
 };
 

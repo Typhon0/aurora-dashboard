@@ -7,8 +7,13 @@ import {
 	Droplets,
 	Fan,
 	Flame,
+	Hourglass,
 	Lightbulb,
+	Lock,
+	Palette,
+	Play,
 	Power,
+	SlidersHorizontal,
 	Thermometer,
 	Tv,
 	Users,
@@ -33,6 +38,13 @@ const ICONS = {
 	fan: Fan,
 	vacuum: Bot,
 	person: Users,
+	water_heater: Droplets,
+	lock: Lock,
+	scene: Palette,
+	timer: Hourglass,
+	number: SlidersHorizontal,
+	select: SlidersHorizontal,
+	script: Play,
 } as const;
 
 function tileIcon(entityId: string, deviceClass: string) {
@@ -52,9 +64,16 @@ function tileIcon(entityId: string, deviceClass: string) {
 }
 
 /** Binary sensors read as physical states rather than on/off. */
-function describeState(state: string, deviceClass: string): string {
+function describeState(
+	state: string,
+	deviceClass: string,
+	domain: string,
+): string {
 	if (state === "unavailable") return "Offline";
 	if (state === "unknown") return "—";
+	if (domain === "script") return state === "on" ? "Running" : "Run";
+	if (domain === "scene") return "Activate";
+	if (domain === "timer") return state === "active" ? "Running" : "Idle";
 	const closedClass =
 		deviceClass === "door" ||
 		deviceClass === "window" ||
@@ -74,6 +93,8 @@ function describeState(state: string, deviceClass: string): string {
 function RoomTile({ entityId }: { entityId: EntityName }) {
 	const entity = useEntity(entityId, { returnNullIfNotFound: true });
 	const service = useService("homeassistant");
+	const scenes = useService("scene");
+	const scripts = useService("script");
 
 	if (!entity) return null;
 
@@ -85,27 +106,40 @@ function RoomTile({ entityId }: { entityId: EntityName }) {
 	const value =
 		typeof unit === "string" && Number.isFinite(numeric)
 			? `${Number(numeric.toFixed(1))}${unit}`
-			: describeState(entity.state, deviceClass);
+			: describeState(entity.state, deviceClass, domain);
 	const offline = entity.state === "unavailable" || entity.state === "unknown";
 	const active =
 		entity.state === "on" ||
 		entity.state === "playing" ||
 		entity.state === "home" ||
+		entity.state === "active" ||
 		(domain === "cover" && entity.state === "open");
 	const actionable =
 		domain === "light" ||
 		domain === "switch" ||
 		domain === "fan" ||
-		domain === "media_player";
+		domain === "media_player" ||
+		domain === "scene" ||
+		domain === "script";
+
+	const run = () => {
+		if (!actionable) return;
+		if (domain === "scene") {
+			void scenes.turnOn({ target: entityId }).catch(() => {});
+			return;
+		}
+		if (domain === "script") {
+			void scripts.turnOn({ target: entityId }).catch(() => {});
+			return;
+		}
+		void service.toggle({ target: entityId }).catch(() => {});
+	};
 
 	return (
 		<button
 			type="button"
 			disabled={!actionable || offline}
-			onClick={() => {
-				if (!actionable) return;
-				void service.toggle({ target: entityId }).catch(() => {});
-			}}
+			onClick={run}
 			className={cn(
 				"flex flex-col justify-between gap-2 rounded-2xl p-3 text-left",
 				"bg-white/5 ring-1 ring-white/10 ring-inset transition-colors",

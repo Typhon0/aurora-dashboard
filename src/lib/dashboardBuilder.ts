@@ -149,6 +149,9 @@ export function buildDashboardFromEntities(
 	take("alarm_control_panel", "alarm", CAPS.alarm);
 	take("lock", "lock", CAPS.lock);
 
+	const roomSize = (tiles: number): CardSize =>
+		tiles <= 4 ? "bigsquare" : tiles <= 6 ? "tall" : "xtall";
+
 	const rooms = groupByRoom(entities);
 	for (const room of rooms) {
 		push({
@@ -158,7 +161,7 @@ export function buildDashboardFromEntities(
 			entityIds: room.entityIds,
 			title: room.name,
 			subtitle: room.subtitle,
-			size: SIZE_BY_TYPE.get("area") ?? "bigsquare",
+			size: roomSize(room.entityIds.length),
 		});
 	}
 

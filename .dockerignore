@@ -1,0 +1,11 @@
+node_modules
+dist
+.git
+.github
+.env
+.env.*
+ha-component-kit
+graphify-out
+.vite-inspect
+docs
+*.md

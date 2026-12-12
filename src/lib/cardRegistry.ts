@@ -78,6 +78,9 @@ export interface CardConfig {
 	relatedEntityIds?: string[];
 	title?: string;
 	subtitle?: string;
+	/** Heating schedule and its target, shown as the room status line. */
+	statusEntityId?: string;
+	targetEntityId?: string;
 	size: CardSize;
 }
 

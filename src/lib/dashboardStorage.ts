@@ -96,6 +96,12 @@ export function normalizeCards(raw: unknown): CardConfig[] {
 			...(typeof entry.subtitle === "string"
 				? { subtitle: entry.subtitle }
 				: {}),
+			...(typeof entry.statusEntityId === "string"
+				? { statusEntityId: entry.statusEntityId }
+				: {}),
+			...(typeof entry.targetEntityId === "string"
+				? { targetEntityId: entry.targetEntityId }
+				: {}),
 			...(stringList(entry.entityIds)
 				? { entityIds: stringList(entry.entityIds) }
 				: {}),

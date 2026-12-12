@@ -1,137 +1,93 @@
 // src/components/aurora/AuroraAreaCard.tsx
-import { type EntityName, useEntity, useService } from "@hakit/core";
-import { formatElapsed } from "../../lib/elapsed";
-import { entityIcon } from "../../lib/entityIcon";
-import { formatMetric, metricFraction, metricRange } from "../../lib/metrics";
-import { labelFor } from "../../lib/stateLabels";
+import { type EntityName, useEntity } from "@hakit/core";
+import { useState } from "react";
+import { describeRoomStatus } from "../../lib/roomStatus";
 import { cn } from "../../lib/utils";
 import { Card } from "../ui/card";
+import { AuroraRoomSheet } from "./AuroraRoomSheet";
 import { SectionHeader } from "./primitives/SectionHeader";
-import { Tile, TileGrid } from "./primitives/Tile";
+import { TileGrid } from "./primitives/Tile";
+import { RoomTile } from "./RoomTile";
 
 interface Props {
 	title: string;
 	subtitle?: string;
-	status?: string;
-	onOpen?: () => void;
+	statusEntityId?: string;
+	targetEntityId?: string;
 	entityIds: EntityName[];
 	className?: string;
 }
 
-const ACTIVE_STATES = new Set(["on", "playing", "home", "active", "open"]);
-
-function RoomTile({ entityId }: { entityId: EntityName }) {
-	const entity = useEntity(entityId, { returnNullIfNotFound: true });
-	const service = useService("homeassistant");
-	const scenes = useService("scene");
-	const scripts = useService("script");
-
-	if (!entity) return null;
-
-	const domain = entityId.split(".")[0] ?? "";
-	const deviceClass = String(entity.attributes.device_class ?? "");
-	const unit =
-		typeof entity.attributes.unit_of_measurement === "string"
-			? entity.attributes.unit_of_measurement
-			: undefined;
-	const numeric = Number(entity.state);
-	const measurable =
-		unit !== undefined && entity.state !== "" && Number.isFinite(numeric);
-	const range = metricRange(deviceClass);
-	const fraction = measurable ? metricFraction(numeric, range) : null;
-
-	const value = measurable
-		? formatMetric(numeric, unit)
-		: labelFor({
-				entity_id: entity.entity_id,
-				state: entity.state,
-				attributes: entity.attributes as Record<string, unknown>,
-			});
-	const offline = entity.state === "unavailable" || entity.state === "unknown";
-	const active = !offline && ACTIVE_STATES.has(entity.state);
-	const actionable =
-		domain === "light" ||
-		domain === "switch" ||
-		domain === "fan" ||
-		domain === "media_player" ||
-		domain === "scene" ||
-		domain === "script";
-	const photo =
-		typeof entity.attributes.entity_picture === "string"
-			? entity.attributes.entity_picture
-			: undefined;
-
-	const run = () => {
-		if (domain === "scene") {
-			void scenes.turnOn({ target: entityId }).catch(() => {});
-			return;
-		}
-		if (domain === "script") {
-			void scripts.turnOn({ target: entityId }).catch(() => {});
-			return;
-		}
-		void service.toggle({ target: entityId }).catch(() => {});
-	};
-
-	return (
-		<Tile
-			label={entity.attributes.friendly_name || entityId}
-			value={value}
-			icon={photo ? undefined : entityIcon(entityId, deviceClass)}
-			photo={photo}
-			badge={
-				domain === "person"
-					? formatElapsed(String(entity.last_changed ?? ""), Date.now())
-					: undefined
-			}
-			ring={
-				fraction !== null && range
-					? { fraction, label: formatMetric(numeric) }
-					: undefined
-			}
-			active={active}
-			disabled={offline}
-			onClick={actionable && !offline ? run : undefined}
-		/>
+/** The heating line: a schedule and the target it drives, when both are linked. */
+function useRoomStatus(scheduleId?: string, targetId?: string): string {
+	const schedule = useEntity(
+		(scheduleId ?? "__none__.schedule") as EntityName,
+		{
+			returnNullIfNotFound: true,
+		},
 	);
+	const target = useEntity((targetId ?? "__none__.sensor") as EntityName, {
+		returnNullIfNotFound: true,
+	});
+
+	if (!schedule && !target) return "";
+	const unit =
+		typeof target?.attributes.unit_of_measurement === "string"
+			? target.attributes.unit_of_measurement
+			: undefined;
+	return describeRoomStatus(schedule?.state ?? "", target?.state ?? "", unit);
 }
 
 export function AuroraAreaCard({
 	title,
 	subtitle,
-	status,
-	onOpen,
+	statusEntityId,
+	targetEntityId,
 	entityIds,
 	className,
 }: Props) {
+	const [open, setOpen] = useState(false);
+	const status = useRoomStatus(statusEntityId, targetEntityId);
+
 	return (
-		<Card
-			className={cn(
-				"h-full flex flex-col gap-0 border-0 p-5 overflow-hidden",
-				"bg-white/[0.03] backdrop-blur-xl",
-				className,
-			)}
-		>
-			<SectionHeader
+		<>
+			<Card
+				className={cn(
+					"h-full flex flex-col gap-0 border-0 p-5 overflow-hidden",
+					"bg-white/[0.03] backdrop-blur-xl",
+					className,
+				)}
+			>
+				<SectionHeader
+					title={title}
+					subtitle={subtitle}
+					status={status || undefined}
+					onOpen={entityIds.length > 0 ? () => setOpen(true) : undefined}
+				/>
+
+				{entityIds.length === 0 ? (
+					<div className="mt-4 rounded-xl border border-dashed border-white/10 py-6 text-center text-xs italic text-white/40">
+						No entities
+					</div>
+				) : (
+					<div className="mt-4">
+						<TileGrid>
+							{entityIds.map((id) => (
+								<RoomTile key={id} entityId={id} />
+							))}
+						</TileGrid>
+					</div>
+				)}
+			</Card>
+
+			<AuroraRoomSheet
+				open={open}
+				onOpenChange={setOpen}
 				title={title}
 				subtitle={subtitle}
-				status={status}
-				onOpen={onOpen}
+				status={status || undefined}
+				entityIds={entityIds}
 			/>
-
-			{entityIds.length === 0 ? (
-				<div className="mt-4 rounded-xl border border-dashed border-white/10 py-6 text-center text-xs italic text-white/40">
-					No entities
-				</div>
-			) : (
-				<div className="mt-4">
-					<TileGrid>
-						{entityIds.map((id) => (
-							<RoomTile key={id} entityId={id} />
-						))}
-					</TileGrid>
-				</div>
-			)}
-		</Card>
+		</>
 	);
 }

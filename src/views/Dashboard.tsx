@@ -344,6 +344,8 @@ export const MemoizedGridCard = memo(
 						<AuroraAreaCard
 							title={config.title || "Room"}
 							subtitle={config.subtitle}
+							statusEntityId={config.statusEntityId}
+							targetEntityId={config.targetEntityId}
 							entityIds={multiIds}
 							className={commonClasses}
 						/>

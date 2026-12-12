@@ -275,8 +275,13 @@ export const AuroraCalendarCard: React.FC<AuroraCalendarCardProps> = ({
 				parsed.sort((a, b) => a.start.getTime() - b.start.getTime());
 				setEvents(parsed);
 			} catch (err) {
+				// Some calendar integrations expose a state but no event API; Home
+				// Assistant answers 404 and the tile should say so plainly.
+				const message = err instanceof Error ? err.message : "";
 				setError(
-					err instanceof Error ? err.message : "Unable to load calendar events",
+					/not found|404/i.test(message)
+						? "This calendar does not provide events"
+						: message || "Unable to load calendar events",
 				);
 			} finally {
 				setLoading(false);

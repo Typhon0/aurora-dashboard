@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
 import { useStore } from "@hakit/core";
 import type { HassEntity } from "home-assistant-js-websocket";
+import { useEffect, useRef } from "react";
 
 /**
  * useDemoEntityTicker
@@ -21,7 +21,7 @@ export const useDemoEntityTicker = ({
 	timeTickMs = 2000,
 	pressureTickMs = 2000,
 }: UseDemoEntityTickerOptions = {}) => {
-	const intervalRef = useRef<NodeJS.Timeout | null>(null);
+	const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 	useEffect(() => {
 		if (intervalRef.current) return;
 		intervalRef.current = setInterval(() => {
@@ -79,6 +79,9 @@ export const useDemoEntityTicker = ({
 		}, 200);
 		return () => {
 			if (intervalRef.current) clearInterval(intervalRef.current);
+			// Clear the handle too: StrictMode runs setup, cleanup, setup on the
+			// same instance, and a stale handle would block the second setup.
+			intervalRef.current = null;
 		};
 	}, [temperatureTickMs, timeTickMs, pressureTickMs]);
 };

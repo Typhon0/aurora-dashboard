@@ -1,4 +1,4 @@
-import type { EntityName } from "@hakit/core";
+import { type EntityName, useStore } from "@hakit/core";
 import {
 	BedDouble,
 	Briefcase,
@@ -66,6 +66,7 @@ import GridLayout, { verticalCompactor } from "react-grid-layout";
 import { useContainerWidth } from "../hooks/useContainerWidth";
 import { useEntitiesByDomain } from "../hooks/useEntitiesByDomain";
 import type { CardConfig } from "../lib/cardRegistry";
+import { buildDashboardFromEntities } from "../lib/dashboardBuilder";
 import {
 	addCardToDashboard,
 	type DashboardState,
@@ -77,23 +78,6 @@ import {
 import { cn } from "../lib/utils";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
-
-const DEFAULT_CARDS: CardConfig[] = [
-	{
-		id: "light-bureau",
-		type: "light",
-		entityId: "light.lampe_bureau",
-		title: "Bureau",
-		size: "control",
-	},
-	{
-		id: "led-strip-bureau",
-		type: "light",
-		entityId: "light.led_strip_bureau",
-		title: "LED Strip",
-		size: "control",
-	},
-];
 
 const resolveTriggerDomain = (
 	entityId: string,
@@ -427,8 +411,11 @@ export function Dashboard() {
 	const { width, containerRef } = useContainerWidth();
 
 	// --- CARD STATE MANAGEMENT ---
+	// A kiosk with no saved layout gets a dashboard built from what Home
+	// Assistant actually exposes, instead of a hardcoded demo card.
+	const entities = useStore((s) => s.entities);
 	const [dashboard, setDashboard] = useState<DashboardState>(() =>
-		loadDashboard(localStorage, DEFAULT_CARDS),
+		loadDashboard(localStorage, buildDashboardFromEntities(entities ?? {})),
 	);
 	const cardsConfig = dashboard.cards;
 	const layout = dashboard.layout;

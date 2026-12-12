@@ -12,7 +12,10 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { getLightCapabilities, type HAEntityLike } from "../../lib/lightCapabilities";
+import {
+	getLightCapabilities,
+	type HAEntityLike,
+} from "../../lib/lightCapabilities";
 import { cn } from "../../lib/utils";
 import {
 	Dialog,

@@ -45,17 +45,6 @@ export default defineConfig({
 			// @hakit/core imports named helpers from CJS lodash, which defeats tree-shaking.
 			{ find: /^lodash$/, replacement: "lodash-es" },
 			{ find: "@", replacement: path.resolve(__dirname, "./src") },
-			{
-				find: "@/components",
-				replacement: path.resolve(__dirname, "./src/components"),
-			},
-			{ find: "@/hooks", replacement: path.resolve(__dirname, "./src/hooks") },
-			{
-				find: "@/stores",
-				replacement: path.resolve(__dirname, "./src/stores"),
-			},
-			{ find: "@/types", replacement: path.resolve(__dirname, "./src/types") },
-			{ find: "@/lib", replacement: path.resolve(__dirname, "./src/lib") },
 		],
 	},
 

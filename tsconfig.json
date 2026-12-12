@@ -5,11 +5,8 @@
 		{ "path": "./tsconfig.node.json" }
 	],
 	"compilerOptions": {
-		"baseUrl": ".",
 		"paths": {
-			"@/*": ["./src/*"],
-			"@mocks/*": ["./src/test/mocks/*"],
-			"@hass-connect-fake/mocks/*": ["./src/test/mocks/*"]
+			"@/*": ["./src/*"]
 		}
 	}
 }

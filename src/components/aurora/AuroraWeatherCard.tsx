@@ -7,23 +7,19 @@ import {
 import {
 	ArrowDown,
 	ArrowUp,
-	Cloud,
-	CloudDrizzle,
-	CloudLightning,
-	CloudRain,
-	CloudSnow,
 	Droplets,
 	Eye,
 	Gauge as GaugeIcon,
 	Maximize2,
 	Minimize2,
-	Sun,
+	Thermometer,
 	Wind,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { ReactECharts } from "@/components/charts/ECharts";
 import { cn } from "../../lib/utils";
+import { buildForecastStrips, weatherIcon } from "../../lib/weather";
 import {
 	Dialog,
 	DialogContent,
@@ -33,6 +29,8 @@ import {
 } from "../ui/dialog";
 import { AuroraCard } from "./base/AuroraCard";
 import { AuroraErrorBoundary } from "./base/AuroraErrorBoundary";
+import { SunTimes } from "./primitives/SunTimes";
+import { WeatherStrip } from "./primitives/WeatherStrip";
 
 export type WeatherVariant = "glance" | "forecast" | "dashboard";
 export type WeatherSize = "2x1" | "2x2";
@@ -124,10 +122,25 @@ export function AuroraWeatherCard({
 	const wind = entity.attributes?.wind_speed as number | undefined;
 	const pressure = entity.attributes?.pressure as number | undefined;
 	const visibility = entity.attributes?.visibility as number | undefined;
+	const apparent = entity.attributes?.apparent_temperature as
+		| number
+		| undefined;
+	const sunrise = entity.attributes?.sunrise as string | undefined;
+	const sunset = entity.attributes?.sunset as string | undefined;
 
 	const dailyForecast = entity.forecast?.forecast ?? [];
+	const hourlyForecast = useWeather(weatherEntityId, { type: "hourly" })
+		.forecast?.forecast;
 	const supportedTypes = getSupportedForecastTypes(entity);
 	const supportsHourly = supportedTypes.includes("hourly");
+	const strips = useMemo(
+		() => buildForecastStrips(hourlyForecast ?? []),
+		[hourlyForecast],
+	);
+	const dailyStrips = useMemo(
+		() => buildForecastStrips(dailyForecast).daily,
+		[dailyForecast],
+	);
 
 	// State for dialog, tabs, and size configuration
 	const [modalOpen, setModalOpen] = useState(false);
@@ -145,17 +158,8 @@ export function AuroraWeatherCard({
 				: "dashboard";
 
 	const getWeatherIcon = (condition: string, iconClassName?: string) => {
-		const c = condition.toLowerCase();
-		const iconClass = iconClassName || "w-6 h-6 text-white";
-
-		if (c.includes("rain")) return <CloudRain className={iconClass} />;
-		if (c.includes("drizzle")) return <CloudDrizzle className={iconClass} />;
-		if (c.includes("snow")) return <CloudSnow className={iconClass} />;
-		if (c.includes("thunder") || c.includes("storm"))
-			return <CloudLightning className={iconClass} />;
-		if (c.includes("cloud") || c.includes("fog"))
-			return <Cloud className={iconClass} />;
-		return <Sun className={iconClass} />;
+		const Icon = weatherIcon(condition);
+		return <Icon className={iconClassName || "w-6 h-6 text-white"} />;
 	};
 
 	const handleCardClick = () => {
@@ -694,44 +698,34 @@ export function AuroraWeatherCard({
 									</span>
 								</div>
 							)}
+							{typeof apparent === "number" && (
+								<div className="px-3 py-1.5 rounded-full bg-white/5 border border-white/5 flex items-center gap-2">
+									<Thermometer className="w-3 h-3 text-orange-300" />
+									<span className="text-xs text-white/90 font-medium">
+										Feels {Math.round(apparent)}°
+									</span>
+								</div>
+							)}
+						</div>
+						<div className="mt-2">
+							<SunTimes sunrise={sunrise} sunset={sunset} />
 						</div>
 					</div>
 
 					{/* Separator */}
 					<div className="h-px bg-gradient-to-r from-transparent via-white/20 to-transparent w-full" />
 
-					{/* Forecast Footer */}
-					<div className="bg-black/20 p-4">
+					{/* Forecast Footer: next hours over the next days */}
+					<div className="bg-black/20 p-4 flex flex-col gap-3">
+						{supportsHourly && strips.hourly.length > 0 ? (
+							<WeatherStrip items={strips.hourly} />
+						) : null}
 						{dailyForecast.length === 0 ? (
 							<div className="text-center text-xs text-white/40 py-2">
 								No daily forecast available
 							</div>
 						) : (
-							<div className="grid grid-cols-4 gap-2">
-								{dailyForecast.slice(0, 4).map((day) => (
-									<div
-										key={day.datetime}
-										className="flex flex-col items-center gap-1.5"
-									>
-										<span className="text-[11px] font-semibold text-white/50 uppercase tracking-wider">
-											{new Date(day.datetime).toLocaleDateString(undefined, {
-												weekday: "short",
-											})}
-										</span>
-										<div className="my-1">
-											{getWeatherIcon(
-												String(day.condition || cond),
-												"w-5 h-5 text-white",
-											)}
-										</div>
-										<span className="text-sm font-medium text-white">
-											{typeof day.temperature === "number"
-												? `${Math.round(day.temperature)}°`
-												: "--"}
-										</span>
-									</div>
-								))}
-							</div>
+							<WeatherStrip items={dailyStrips} />
 						)}
 					</div>
 				</AuroraCard>

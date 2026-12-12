@@ -661,7 +661,7 @@ export function Dashboard() {
 									isEditMode && "hover:ring-2 hover:ring-blue-400/50",
 								)}
 							>
-								<div className="h-full w-full relative">
+								<div className="h-full w-full relative overflow-hidden">
 									{isEditMode && (
 										<div
 											className="drag-handle absolute top-2 left-2 w-8 h-8 bg-zinc-900/90 border border-white/15

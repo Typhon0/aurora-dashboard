@@ -94,7 +94,7 @@ describe("AddCardDialog flows", () => {
 			expect.objectContaining({
 				type: "weather",
 				entityId: "weather.home",
-				size: "feature",
+				size: "bigsquare",
 			}),
 		);
 		expect(onOpenChange).toHaveBeenCalledWith(false);

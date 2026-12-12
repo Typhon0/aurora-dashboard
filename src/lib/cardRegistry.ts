@@ -107,7 +107,7 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		icon: CloudSun,
 		domain: "weather",
 		selectionMode: "single",
-		defaultSize: "feature",
+		defaultSize: "bigsquare",
 	},
 	{
 		type: "light",

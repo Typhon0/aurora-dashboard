@@ -3,6 +3,7 @@ import type { CardConfig } from "@/lib/cardRegistry";
 import { buildDashboardFromEntities } from "@/lib/dashboardBuilder";
 import {
 	addCardToDashboard,
+	generateAutoLayout,
 	LAYOUT_STORAGE_KEY,
 	loadDashboard,
 	normalizeCards,
@@ -90,6 +91,34 @@ describe("dashboardStorage", () => {
 
 		saveDashboard(storage, first);
 		expect(loadDashboard(storage)).toEqual(first);
+	});
+
+	it("never overlaps two generated cards", () => {
+		const cards = [
+			{ id: "clock", size: "feature" },
+			{ id: "weather", size: "bigsquare" },
+			{ id: "salon", size: "bigsquare" },
+			{ id: "bureau", size: "bigsquare" },
+			{ id: "sensor", size: "widget" },
+			{ id: "camera", size: "bigsquare" },
+			{ id: "car", size: "bigsquare" },
+		] as Pick<CardConfig, "id" | "size">[];
+		const layout = generateAutoLayout(cards);
+
+		for (const [index, a] of layout.entries()) {
+			for (const b of layout.slice(index + 1)) {
+				const apart =
+					a.x + a.w <= b.x ||
+					b.x + b.w <= a.x ||
+					a.y + a.h <= b.y ||
+					b.y + b.h <= a.y;
+				expect({ a: a.i, b: b.i, apart }).toEqual({
+					a: a.i,
+					b: b.i,
+					apart: true,
+				});
+			}
+		}
 	});
 
 	it("survives corrupt JSON and unknown sizes/types", () => {

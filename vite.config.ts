@@ -1,3 +1,4 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -6,24 +7,39 @@ import { defineConfig, loadEnv } from "vite";
 
 const analyzeBundle = process.env.ANALYZE === "1";
 
+/** Answers /config.js from `.env`, exactly like the container does from its env. */
+const runtimeConfigHandler =
+	(mode: string) =>
+	(_req: IncomingMessage, res: ServerResponse): void => {
+		const env = loadEnv(mode, process.cwd(), "");
+		res.setHeader("Content-Type", "application/javascript");
+		res.end(
+			`window.__AURORA_CONFIG__ = ${JSON.stringify({
+				haUrl: env.VITE_HA_URL ?? "",
+				haToken: env.VITE_HA_TOKEN ?? "",
+			})};`,
+		);
+	};
+
 export default defineConfig({
 	plugins: [
 		{
 			// Same file name the container writes at startup, so App.tsx has one
-			// code path in dev and prod and no token is inlined at build time.
-			name: "aurora-dev-runtime-config",
+			// code path in dev, preview and prod and no token is inlined at
+			// build time. Preview needs it too: dist holds the empty placeholder.
+			name: "aurora-runtime-config",
 			apply: "serve",
 			configureServer(server) {
-				server.middlewares.use("/config.js", (_req, res) => {
-					const env = loadEnv(server.config.mode, process.cwd(), "");
-					res.setHeader("Content-Type", "application/javascript");
-					res.end(
-						`window.__AURORA_CONFIG__ = ${JSON.stringify({
-							haUrl: env.VITE_HA_URL ?? "",
-							haToken: env.VITE_HA_TOKEN ?? "",
-						})};`,
-					);
-				});
+				server.middlewares.use(
+					"/config.js",
+					runtimeConfigHandler(server.config.mode),
+				);
+			},
+			configurePreviewServer(server) {
+				server.middlewares.use(
+					"/config.js",
+					runtimeConfigHandler(server.config.mode),
+				);
 			},
 		},
 		react(),

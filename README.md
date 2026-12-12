@@ -77,7 +77,7 @@ This dashboard extends shadcn/ui tokens with a reusable glass surface layer.
 
 ### Tokens
 
-Core colors (`background`, `foreground`, `card`, `popover`, `border`, `primary`, etc.) live as CSS custom properties in `:root` and `.dark` inside `src/index.css`. Tailwind maps them in `tailwind.config.js` using `hsl(var(--token))`.
+Core colors (`background`, `foreground`, `card`, `popover`, `border`, `primary`, etc.) live as CSS custom properties in `:root` and `.dark` inside `src/styles/globals.css`, and Tailwind v4 maps them in its `@theme inline` block (`--color-background: var(--background)`), so utilities like `bg-background` resolve without a JS config.
 
 ### Glass Surface Utility
 
@@ -140,7 +140,7 @@ Old class `aurora-glass` deprecated → replaced by `.surface-glass` (utility) +
 
 ### Extending Semantic Colors
 
-Add new tokens in `:root` / `.dark`, then expose via `tailwind.config.js` `extend.colors`. Use `hsl(var(--your-token))` pattern for consistency.
+Add new tokens in `:root` / `.dark`, then expose them in the `@theme inline` block of `src/styles/globals.css` (`--color-your-token: var(--your-token)`). Reference the token with `bg-your-token`.
 
 ---
 
@@ -220,65 +220,6 @@ pnpm check       # biome check src/ vite.config.ts vitest.config.ts
 pnpm test        # vitest run
 pnpm build       # typecheck + vite build + demo-chunk guard
 ```
-
-## Shared Components
-
-Adapted lightweight primitives (in `src/components/shared`) inspired by `ha-component-kit` (MIT) and rewritten for shadcn + Tailwind:
-
-- `Alert`: contextual status banner (info | warning | error | success) with glass backdrop
-- `AutoHeight`: animated collapse/expand container using height transition + rAF
-- `ControlToggle`: accessible switch (vertical/horizontal, reversed, custom thickness & color)
-- `ControlDial`: spring-smoothed circular value dial with snapping, haptics, tick marks, accessibility live announcements
-
-Example:
-
-```tsx
-import { Alert, ControlToggle, AutoHeight } from '@/components/shared'
-
-<Alert variant="warning" title="Pending" description="Alarm arming sequence" />
-<ControlToggle checked={on} onChange={setOn} vertical thickness={120} />
-<AutoHeight isOpen={open}><div>Content</div></AutoHeight>
-<ControlDial value={brightness} onCommit={setBrightness} step={5} tickStep={10} haptics />
-```
-
-`AuroraAlarmCard` now renders an `Alert` for pending / triggered states.
-
-### ControlDial Props
-
-| Prop | Type | Description |
-|------|------|-------------|
-| `value` | `number` (0-100) | Current percentage value. |
-| `onChange` | `(v:number)=>void` | Fired continuously while dragging. |
-| `onCommit` | `(v:number)=>void` | Fired on drag end / keyboard commit. |
-| `size` | `number` | Diameter in px (default 140). |
-| `thickness` | `number` | Stroke thickness (default 10). |
-| `springStrength` | `number` (0..1) | Lower = slower interpolation when external value changes. |
-| `displayFormatter` | `(v:number)=>string` | Custom center text formatting. |
-| `step` | `number` | Snap interval (percent); default 1. |
-| `snap` | `boolean` | Enable snap behavior (default true). |
-| `onSnap` | `(v:number)=>void` | Called when snapped bucket changes. |
-| `haptics` | `boolean` | Vibrate (best-effort) on snap boundary. |
-| `tickStep` | `number` | Interval for radial tick marks (percent). |
-| `tickColor` | `string` | Tick stroke color. |
-| `tickSize` | `number` | Tick length in px. |
-| `tickMinorStep` | `number` | Interval for secondary ticks (ignored if overlaps majors). |
-| `tickMinorSize` | `number` | Secondary tick length. |
-| `tickMinorColor` | `string` | Secondary tick color. |
-| `highlightActiveTicks` | `boolean` | Bold / higher opacity for progressed major ticks (default true). |
-| `inertia` | `boolean` | Enable fling inertia on pointer release (default true). |
-| `inertiaThreshold` | `number` | Minimum velocity (percent/sec) to start inertia (default 120). |
-| `inertiaFriction` | `number` | Per-frame velocity retention 0..1 (default 0.92). |
-| `inertiaMaxDuration` | `number` | Hard cap on inertia ms (default 1200). |
-| `onInertiaStart` | `()=>void` | Called when inertia begins. |
-| `onInertiaEnd` | `()=>void` | Called when inertia ends or is interrupted. |
-| `inertiaMode` | `'reflect' \| 'clamp' \| 'overshoot'` | Behavior at bounds (default reflect). |
-| `overshootLimit` | `number` | Max percent beyond bounds in overshoot mode (default 8). |
-| `edgeGlow` | `boolean` | Enable edge pulse on hitting min/max (default true). |
-| `edgeGlowColor` | `string` | Stroke color for edge glow. |
-| `edgeGlowDuration` | `number` | Duration of edge glow ms (default 260). |
-| `children` | `ReactNode` | Custom center content instead of built-in label/value. |
-
-Accessibility: announces snapped values via an `aria-live` polite region, supports keyboard arrows (+Shift for larger delta), proper slider semantics.
 
 ## Appendix: Vite Template Notes
 

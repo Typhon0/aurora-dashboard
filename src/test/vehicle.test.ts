@@ -44,6 +44,28 @@ describe("resolveVehicleSnapshot", () => {
 		});
 	});
 
+	it("ignores entities that merely contain the vehicle name", () => {
+		const home = {
+			"lock.car": {
+				entity_id: "lock.car",
+				state: "locked",
+				attributes: {},
+			},
+			"sensor.carport_battery": {
+				entity_id: "sensor.carport_battery",
+				state: "12",
+				attributes: {},
+			},
+		} as never;
+
+		expect(resolveVehicleSnapshot(home, "lock.car")).toEqual({
+			charging: false,
+			preconditioning: false,
+			lockEntityId: "lock.car",
+			locked: true,
+		});
+	});
+
 	it("keeps the stem to the vehicle name so house sensors are ignored", () => {
 		const home = {
 			"lock.demo_car": {

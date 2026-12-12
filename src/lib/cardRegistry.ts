@@ -63,6 +63,7 @@ export type CardType =
 	| "scene"
 	| "select"
 	| "sensor"
+	| "status_list"
 	| "switch"
 	| "time"
 	| "timer"
@@ -299,6 +300,14 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 	{
 		type: "entities",
 		label: "Entities List",
+		icon: List,
+		domain: "*",
+		selectionMode: "multi",
+		defaultSize: "feature",
+	},
+	{
+		type: "status_list",
+		label: "Status List",
 		icon: List,
 		domain: "*",
 		selectionMode: "multi",

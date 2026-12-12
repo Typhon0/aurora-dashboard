@@ -29,6 +29,7 @@ const EXPECTED_TILE_TYPES = [
 	"scene",
 	"select",
 	"sensor",
+	"status_list",
 	"switch",
 	"time",
 	"timer",

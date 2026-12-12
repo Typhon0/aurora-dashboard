@@ -39,6 +39,7 @@ import {
 	AuroraSceneCard,
 	AuroraSelectCard,
 	AuroraSensorCard,
+	AuroraStatusListCard,
 	AuroraSwitchCard,
 	AuroraTimeCard,
 	AuroraTimerCard,
@@ -336,6 +337,14 @@ export const MemoizedGridCard = memo(
 						<AuroraEntitiesCard
 							entityIds={multiIds}
 							title={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "status_list":
+					return (
+						<AuroraStatusListCard
+							title={config.title}
+							entityIds={multiIds}
 							className={commonClasses}
 						/>
 					);

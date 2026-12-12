@@ -75,6 +75,7 @@ import {
 	removeCardFromDashboard,
 	saveDashboard,
 } from "../lib/dashboardStorage";
+import { greetingFor } from "../lib/greeting";
 import { cn } from "../lib/utils";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
@@ -590,7 +591,7 @@ export function Dashboard() {
 			<div className="ml-[120px] px-8 py-8 pt-24 max-w-[1800px]">
 				<div className="mb-8">
 					<h1 className="text-4xl font-light text-white tracking-tight">
-						Good Afternoon,{" "}
+						{greetingFor(new Date())},{" "}
 						<span className="font-semibold">{user?.name || "Home"}</span>
 					</h1>
 					<p className="text-white/40 text-lg mt-1 font-medium">{activeRoom}</p>

@@ -432,6 +432,7 @@ export function Dashboard() {
 	);
 	const cardsConfig = dashboard.cards;
 	const layout = dashboard.layout;
+	const vehicleCard = cardsConfig.find((c) => c.type === "car");
 
 	const persist = (next: DashboardState) => {
 		setDashboard(next);
@@ -585,7 +586,13 @@ export function Dashboard() {
 			<Suspense fallback={null}>
 				<AnimatePresence>
 					{view === "car" && (
-						<AuroraCarView onClose={() => setView("dashboard")} />
+						<AuroraCarView
+							onClose={() => setView("dashboard")}
+							vehicleEntityId={vehicleCard?.entityId as EntityName | undefined}
+							relatedEntityIds={
+								vehicleCard?.relatedEntityIds as EntityName[] | undefined
+							}
+						/>
 					)}
 					{view === "energy" && (
 						<AuroraEnergyView onClose={() => setView("dashboard")} />

@@ -73,12 +73,20 @@ import {
 	addCardToDashboard,
 	type DashboardState,
 	generateAutoLayout,
+	type LayoutMode,
 	loadDashboard,
+	loadLayoutMode,
 	removeCardFromDashboard,
 	saveDashboard,
+	saveLayoutMode,
 } from "../lib/dashboardStorage";
 import { greetingFor } from "../lib/greeting";
 import { cn } from "../lib/utils";
+import {
+	breakpointForWidth,
+	classifyCardZone,
+	planZones,
+} from "../lib/zoneLayout";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 
@@ -439,9 +447,32 @@ export function Dashboard() {
 	const [dashboard, setDashboard] = useState<DashboardState>(() =>
 		loadDashboard(localStorage, buildDashboardFromEntities(entities ?? {})),
 	);
+	const [layoutMode, setLayoutMode] = useState<LayoutMode>(() =>
+		loadLayoutMode(localStorage),
+	);
 	const cardsConfig = dashboard.cards;
 	const layout = dashboard.layout;
 	const vehicleCard = cardsConfig.find((c) => c.type === "car");
+
+	const handleLayoutModeChange = (mode: LayoutMode) => {
+		setLayoutMode(mode);
+		saveLayoutMode(localStorage, mode);
+	};
+
+	const zoneBreakpoint = breakpointForWidth(width);
+	const zoneCols =
+		zoneBreakpoint === "wide" ? 8 : zoneBreakpoint === "medium" ? 6 : 2;
+	const zoneLayout = useMemo(() => {
+		if (layoutMode !== "zones") return [];
+		return planZones(
+			cardsConfig.map((c) => ({
+				id: c.id,
+				zone: classifyCardZone(c),
+				size: c.size,
+			})),
+			zoneBreakpoint,
+		);
+	}, [layoutMode, cardsConfig, zoneBreakpoint]);
 
 	const persist = (next: DashboardState) => {
 		setDashboard(next);
@@ -619,11 +650,37 @@ export function Dashboard() {
 				</div>
 
 				{isEditMode && (
-					<div className="mb-6 p-4 rounded-2xl bg-zinc-900/90 border border-blue-500/35 flex items-center gap-3">
-						<div className="w-2 h-2 rounded-full bg-blue-400" />
-						<p className="text-white/80 text-sm">
-							<strong>Edit Mode Active:</strong> Drag cards to rearrange
-						</p>
+					<div className="mb-6 p-4 rounded-2xl bg-zinc-900/90 border border-blue-500/35 flex flex-wrap items-center justify-between gap-3">
+						<div className="flex items-center gap-3">
+							<div className="w-2 h-2 rounded-full bg-blue-400" />
+							<p className="text-white/80 text-sm">
+								<strong>Edit Mode Active:</strong>{" "}
+								{layoutMode === "grid"
+									? "Drag cards to rearrange"
+									: "Named zones active (pinned sidebar)"}
+							</p>
+						</div>
+						<div
+							role="group"
+							aria-label="Layout mode"
+							className="flex items-center rounded-xl bg-black/40 p-1 border border-white/10"
+						>
+							{(["grid", "zones"] as const).map((mode) => (
+								<button
+									key={mode}
+									type="button"
+									onClick={() => handleLayoutModeChange(mode)}
+									className={cn(
+										"px-3 py-1 rounded-lg text-xs font-medium capitalize transition-colors",
+										layoutMode === mode
+											? "bg-blue-500 text-white"
+											: "text-white/60 hover:text-white",
+									)}
+								>
+									{mode}
+								</button>
+							))}
+						</div>
 					</div>
 				)}
 
@@ -652,81 +709,126 @@ export function Dashboard() {
 							</button>
 						</div>
 					)}
-					<GridLayout
-						className="layout"
-						layout={layout}
-						width={width}
-						gridConfig={{
-							cols: 8,
-							rowHeight: 170,
-							margin: [20, 20],
-							containerPadding: [0, 0],
-						}}
-						dragConfig={{
-							enabled: isEditMode,
-							handle: ".drag-handle",
-						}}
-						resizeConfig={{
-							enabled: false,
-						}}
-						compactor={verticalCompactor}
-						onLayoutChange={onLayoutChange}
-					>
-						{initialCards.map((card) => (
-							<div
-								key={card.id}
-								className={cn(
-									"relative",
-									"hover:z-[100] z-0",
-									isEditMode && "hover:ring-2 hover:ring-blue-400/50",
-								)}
-							>
-								<div className="h-full w-full relative overflow-hidden">
-									{isEditMode && (
-										<div
-											className="drag-handle absolute top-2 left-2 w-8 h-8 bg-zinc-900/90 border border-white/15
-                      rounded-lg flex items-center justify-center cursor-grab active:cursor-grabbing z-50 hover:bg-zinc-800/90 transition-colors"
-										>
-											<svg
-												className="w-4 h-4 text-white/60"
-												viewBox="0 0 24 24"
-												fill="none"
-											>
-												<circle cx="9" cy="7" r="1.5" fill="currentColor" />
-												<circle cx="15" cy="7" r="1.5" fill="currentColor" />
-												<circle cx="9" cy="12" r="1.5" fill="currentColor" />
-												<circle cx="15" cy="12" r="1.5" fill="currentColor" />
-												<circle cx="9" cy="17" r="1.5" fill="currentColor" />
-												<circle cx="15" cy="17" r="1.5" fill="currentColor" />
-											</svg>
-										</div>
-									)}
-
+					{(() => {
+						const renderCardShell = (
+							card: { id: string; component: React.ReactNode },
+							showDragHandle: boolean,
+						) => (
+							<div className="h-full w-full relative overflow-hidden">
+								{showDragHandle && (
 									<div
-										className={cn(
-											"h-full w-full",
-											isEditMode && "pointer-events-none",
-										)}
-										style={{ boxSizing: "border-box" }}
+										className="drag-handle absolute top-2 left-2 w-8 h-8 bg-zinc-900/90 border border-white/15
+                      rounded-lg flex items-center justify-center cursor-grab active:cursor-grabbing z-50 hover:bg-zinc-800/90 transition-colors"
 									>
-										{card.component}
-									</div>
-
-									{isEditMode && (
-										<button
-											onClick={(e) => {
-												e.stopPropagation();
-												removeCard(card.id);
-											}}
-											className="nodrag absolute -top-2 -right-2 w-7 h-7 bg-red-500 hover:bg-red-600 rounded-full flex items-center justify-center shadow-lg z-50 transition-all active:scale-90"
+										<svg
+											className="w-4 h-4 text-white/60"
+											viewBox="0 0 24 24"
+											fill="none"
 										>
-											<X className="w-4 h-4 text-white" />
-										</button>
+											<circle cx="9" cy="7" r="1.5" fill="currentColor" />
+											<circle cx="15" cy="7" r="1.5" fill="currentColor" />
+											<circle cx="9" cy="12" r="1.5" fill="currentColor" />
+											<circle cx="15" cy="12" r="1.5" fill="currentColor" />
+											<circle cx="9" cy="17" r="1.5" fill="currentColor" />
+											<circle cx="15" cy="17" r="1.5" fill="currentColor" />
+										</svg>
+									</div>
+								)}
+
+								<div
+									className={cn(
+										"h-full w-full",
+										isEditMode && "pointer-events-none",
 									)}
+									style={{ boxSizing: "border-box" }}
+								>
+									{card.component}
 								</div>
+
+								{isEditMode && (
+									<button
+										type="button"
+										onClick={(e) => {
+											e.stopPropagation();
+											removeCard(card.id);
+										}}
+										className="nodrag absolute -top-2 -right-2 w-7 h-7 bg-red-500 hover:bg-red-600 rounded-full flex items-center justify-center shadow-lg z-50 transition-all active:scale-90"
+									>
+										<X className="w-4 h-4 text-white" />
+									</button>
+								)}
 							</div>
-						))}
-					</GridLayout>
+						);
+
+						if (layoutMode === "zones") {
+							return (
+								<div
+									className="grid"
+									style={{
+										gridTemplateColumns: `repeat(${zoneCols}, minmax(0, 1fr))`,
+										gridAutoRows: "170px",
+										gap: "20px",
+									}}
+								>
+									{initialCards.map((card) => {
+										const rect = zoneLayout.find((item) => item.i === card.id);
+										if (!rect) return null;
+										return (
+											<div
+												key={card.id}
+												className={cn(
+													"relative hover:z-[100] z-0",
+													isEditMode && "hover:ring-2 hover:ring-blue-400/50",
+												)}
+												style={{
+													gridColumn: `${rect.x + 1} / span ${rect.w}`,
+													gridRow: `${rect.y + 1} / span ${rect.h}`,
+												}}
+											>
+												{renderCardShell(card, false)}
+											</div>
+										);
+									})}
+								</div>
+							);
+						}
+
+						return (
+							<GridLayout
+								className="layout"
+								layout={layout}
+								width={width}
+								gridConfig={{
+									cols: 8,
+									rowHeight: 170,
+									margin: [20, 20],
+									containerPadding: [0, 0],
+								}}
+								dragConfig={{
+									enabled: isEditMode,
+									handle: ".drag-handle",
+								}}
+								resizeConfig={{
+									enabled: false,
+								}}
+								compactor={verticalCompactor}
+								onLayoutChange={onLayoutChange}
+							>
+								{initialCards.map((card) => (
+									<div
+										key={card.id}
+										className={cn(
+											"relative",
+											"hover:z-[100] z-0",
+											isEditMode && "hover:ring-2 hover:ring-blue-400/50",
+										)}
+									>
+										{renderCardShell(card, isEditMode)}
+									</div>
+								))}
+							</GridLayout>
+						);
+					})()}
 				</div>
 			</div>
 

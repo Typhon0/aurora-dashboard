@@ -3,6 +3,10 @@ import { CARD_REGISTRY, type CardConfig, type CardSize } from "./cardRegistry";
 
 export const CARDS_STORAGE_KEY = "aurora-dashboard-cards-v1";
 export const LAYOUT_STORAGE_KEY = "aurora-dashboard-layout-v1";
+export const LAYOUT_MODE_STORAGE_KEY = "aurora-dashboard-layout-mode-v1";
+
+export type LayoutMode = "grid" | "zones";
+export const DEFAULT_LAYOUT_MODE: LayoutMode = "grid";
 
 export const CARD_SIZES: Record<
 	CardSize,
@@ -201,6 +205,22 @@ export function addCardToDashboard(
 		cards: [...state.cards, config],
 		layout: [...state.layout, placeNewCard(state.layout, config)],
 	};
+}
+
+export function normalizeLayoutMode(raw: unknown): LayoutMode {
+	return raw === "zones" ? "zones" : DEFAULT_LAYOUT_MODE;
+}
+
+export function loadLayoutMode(storage: StorageReader): LayoutMode {
+	try {
+		return normalizeLayoutMode(storage.getItem(LAYOUT_MODE_STORAGE_KEY));
+	} catch {
+		return DEFAULT_LAYOUT_MODE;
+	}
+}
+
+export function saveLayoutMode(storage: StorageWriter, mode: LayoutMode): void {
+	storage.setItem(LAYOUT_MODE_STORAGE_KEY, mode);
 }
 
 export function removeCardFromDashboard(

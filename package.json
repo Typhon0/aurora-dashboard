@@ -7,9 +7,10 @@
 	"license": "MIT",
 	"scripts": {
 		"dev": "vite --host",
-		"demo": "VITE_DEMO=1 vite --host",
+		"demo": "vite --mode demo --open /demo.html",
 		"typecheck": "tsc -b --noEmit",
 		"build": "tsc -b --noEmit && vite build",
+		"postbuild": "node scripts/assert-no-demo-bundle.mjs",
 		"preview": "vite preview --host",
 		"check": "biome check src/ vite.config.ts vitest.config.ts",
 		"check:write": "biome check --write src/ vite.config.ts vitest.config.ts",

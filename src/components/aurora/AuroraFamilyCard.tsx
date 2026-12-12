@@ -334,12 +334,14 @@ export const AuroraFamilyCard: React.FC<AuroraFamilyCardProps> = ({
 			.join("|");
 	});
 
-	const homeCoords = useStore((s) => {
-		const lat = Number(s.config?.latitude);
-		const lng = Number(s.config?.longitude);
-		if (lat && lng) return { lat, lng };
-		return HOME_COORDS;
-	});
+	// Primitive selectors: returning a fresh {lat, lng} object here makes the
+	// store snapshot unstable and loops the component on every update.
+	const homeLat = useStore((s) => Number(s.config?.latitude));
+	const homeLng = useStore((s) => Number(s.config?.longitude));
+	const homeCoords = useMemo(
+		() => (homeLat && homeLng ? { lat: homeLat, lng: homeLng } : HOME_COORDS),
+		[homeLat, homeLng],
+	);
 
 	const markers = useMemo(() => {
 		const entities = useHass.getState().entities ?? {};

@@ -188,6 +188,7 @@ export function buildDashboardFromEntities(
 	if (people.length > 0) {
 		push(
 			makeCard(people[0], "family", {
+				title: "Family",
 				entityIds: people.map((person) => person.entity_id),
 			}),
 		);

@@ -1,0 +1,60 @@
+import { ChevronRight } from "lucide-react";
+import { cn } from "../../../lib/utils";
+
+export function SectionHeader({
+	title,
+	subtitle,
+	status,
+	onOpen,
+	className,
+}: {
+	title: string;
+	subtitle?: string;
+	status?: string;
+	onOpen?: () => void;
+	className?: string;
+}) {
+	const content = (
+		<>
+			<span className="min-w-0">
+				<span className="block truncate text-lg font-bold tracking-tight text-white">
+					{title}
+				</span>
+				{status ? (
+					<span className="block truncate text-[11px] font-medium text-amber-200/80">
+						{status}
+					</span>
+				) : null}
+				{subtitle ? (
+					<span className="block truncate text-[11px] font-medium text-white/40">
+						{subtitle}
+					</span>
+				) : null}
+			</span>
+			{onOpen ? (
+				<ChevronRight
+					className="mt-1 h-4 w-4 shrink-0 text-white/30"
+					aria-hidden="true"
+				/>
+			) : null}
+		</>
+	);
+
+	const classes = cn(
+		"flex items-start justify-between gap-3 text-left",
+		className,
+	);
+
+	if (!onOpen) return <div className={classes}>{content}</div>;
+
+	return (
+		<button
+			type="button"
+			onClick={onOpen}
+			className={cn(classes, "cursor-pointer")}
+			aria-label={`Open ${title}`}
+		>
+			{content}
+		</button>
+	);
+}

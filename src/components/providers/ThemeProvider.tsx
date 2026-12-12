@@ -1,8 +1,8 @@
-import { type ReactNode } from "react";
 import {
-	ThemeProvider as NextThemesProvider,
 	type ThemeProviderProps as NextThemeProps,
+	ThemeProvider as NextThemesProvider,
 } from "next-themes";
+import type { ReactNode } from "react";
 
 export interface ThemeProviderProps extends Partial<NextThemeProps> {
 	children: ReactNode;

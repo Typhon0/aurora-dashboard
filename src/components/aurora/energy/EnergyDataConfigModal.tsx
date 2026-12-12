@@ -1,0 +1,403 @@
+import {
+	Activity,
+	Flame,
+	Plus,
+	Search,
+	Server,
+	Settings2,
+	Sun,
+	Trash2,
+	Zap,
+} from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import type React from "react";
+import { useState } from "react";
+import { cn } from "@/lib/utils";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "../../ui/dialog";
+
+interface EnergyDataConfigModalProps {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+}
+
+// Mock database of available sensors
+const AVAILABLE_SENSORS = [
+	{
+		id: "sensor.main_meter_power",
+		name: "Main Grid Meter",
+		type: "grid",
+		value: "450 W",
+	},
+	{
+		id: "sensor.solar_inverter_yield",
+		name: "Solar Inverter",
+		type: "solar",
+		value: "2.1 kW",
+	},
+	{
+		id: "sensor.gas_meter_total",
+		name: "Gas Meter Pulse",
+		type: "gas",
+		value: "142 m³",
+	},
+	{
+		id: "sensor.tesla_wall_connector",
+		name: "Tesla Wall Connector",
+		type: "device",
+		value: "0 W",
+	},
+	{
+		id: "sensor.kitchen_fridge",
+		name: "Kitchen Fridge",
+		type: "device",
+		value: "85 W",
+	},
+	{
+		id: "sensor.hvac_compressor",
+		name: "HVAC Compressor",
+		type: "device",
+		value: "1.2 kW",
+	},
+	{
+		id: "sensor.washing_machine",
+		name: "Washing Machine",
+		type: "device",
+		value: "0 W",
+	},
+	{
+		id: "sensor.home_office_rack",
+		name: "Server Rack",
+		type: "device",
+		value: "320 W",
+	},
+	{
+		id: "sensor.living_room_ac",
+		name: "Living Room AC",
+		type: "device",
+		value: "Off",
+	},
+];
+
+export function EnergyDataConfigModal({
+	open,
+	onOpenChange,
+}: EnergyDataConfigModalProps) {
+	const [activeTab, setActiveTab] = useState<"sources" | "devices">("sources");
+
+	// Local state for configuration mappings
+	const [mappings, setMappings] = useState({
+		grid: "sensor.main_meter_power",
+		solar: "sensor.solar_inverter_yield",
+		gas: "sensor.gas_meter_total",
+	});
+
+	const [monitoredDevices, setMonitoredDevices] = useState([
+		"sensor.tesla_wall_connector",
+		"sensor.hvac_compressor",
+		"sensor.home_office_rack",
+		"sensor.kitchen_fridge",
+	]);
+
+	const [searchQuery, setSearchQuery] = useState("");
+
+	const filteredDevices = AVAILABLE_SENSORS.filter(
+		(s) =>
+			s.type === "device" &&
+			(s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+				s.id.toLowerCase().includes(searchQuery.toLowerCase())),
+	);
+
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="z-[60] bg-[#09090b]/90 ring-1 ring-white/10 ring-inset border border-white/5 shadow-2xl sm:max-w-[700px] sm:rounded-[32px] p-0 overflow-hidden gap-0">
+				<DialogHeader className="sr-only">
+					<DialogTitle>Energy Data Configuration</DialogTitle>
+					<DialogDescription>
+						Configure data sources and monitored devices
+					</DialogDescription>
+				</DialogHeader>
+
+				<div className="flex flex-col h-[650px]">
+					{/* Header */}
+					<div className="px-8 py-6 border-b border-white/5 flex items-center justify-between bg-white/[0.02]">
+						<div>
+							<h2 className="text-xl font-light text-white tracking-tight">
+								Data Sources
+							</h2>
+							<p className="text-xs text-zinc-400 mt-1">
+								Map your sensors to dashboard capabilities
+							</p>
+						</div>
+
+						{/* Tab Switcher */}
+						<div className="flex p-1 rounded-full bg-white/5 border border-white/5">
+							<button
+								onClick={() => setActiveTab("sources")}
+								className={cn(
+									"px-4 py-1.5 rounded-full text-xs font-medium transition-all",
+									activeTab === "sources"
+										? "bg-white/10 text-white shadow-sm"
+										: "text-zinc-500 hover:text-zinc-300",
+								)}
+							>
+								Main Feeds
+							</button>
+							<button
+								onClick={() => setActiveTab("devices")}
+								className={cn(
+									"px-4 py-1.5 rounded-full text-xs font-medium transition-all",
+									activeTab === "devices"
+										? "bg-white/10 text-white shadow-sm"
+										: "text-zinc-500 hover:text-zinc-300",
+								)}
+							>
+								Devices
+							</button>
+						</div>
+					</div>
+
+					{/* Content */}
+					<div className="flex-1 p-8 overflow-y-auto custom-scrollbar">
+						<AnimatePresence mode="wait">
+							{activeTab === "sources" ? (
+								<motion.div
+									key="sources"
+									initial={{ opacity: 0, y: 10 }}
+									animate={{ opacity: 1, y: 0 }}
+									exit={{ opacity: 0, y: -10 }}
+									className="space-y-6"
+								>
+									{/* Grid Mapping */}
+									<SourceMapper
+										label="Grid Import / Export"
+										icon={<Zap className="w-5 h-5 text-blue-400" />}
+										description="The main meter measuring power from the utility grid."
+										value={mappings.grid}
+										options={AVAILABLE_SENSORS.filter((s) => s.type === "grid")}
+										onChange={(id) => setMappings((m) => ({ ...m, grid: id }))}
+									/>
+
+									{/* Solar Mapping */}
+									<SourceMapper
+										label="Solar Production"
+										icon={<Sun className="w-5 h-5 text-amber-400" />}
+										description="Total power generated by PV panels."
+										value={mappings.solar}
+										options={AVAILABLE_SENSORS.filter(
+											(s) => s.type === "solar",
+										)}
+										onChange={(id) => setMappings((m) => ({ ...m, solar: id }))}
+									/>
+
+									{/* Gas Mapping */}
+									<SourceMapper
+										label="Gas Consumption"
+										icon={<Flame className="w-5 h-5 text-orange-500" />}
+										description="Gas meter pulse counter or smart valve."
+										value={mappings.gas}
+										options={AVAILABLE_SENSORS.filter((s) => s.type === "gas")}
+										onChange={(id) => setMappings((m) => ({ ...m, gas: id }))}
+									/>
+								</motion.div>
+							) : (
+								<motion.div
+									key="devices"
+									initial={{ opacity: 0, y: 10 }}
+									animate={{ opacity: 1, y: 0 }}
+									exit={{ opacity: 0, y: -10 }}
+									className="flex flex-col h-full"
+								>
+									{/* Search Bar */}
+									<div className="relative mb-6 group">
+										<Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500 group-focus-within:text-white transition-colors" />
+										<input
+											type="text"
+											placeholder="Search entities..."
+											value={searchQuery}
+											onChange={(e) => setSearchQuery(e.target.value)}
+											className="w-full bg-zinc-900/50 border border-white/10 rounded-xl py-3 pl-10 pr-4 text-sm text-white focus:outline-none focus:ring-1 focus:ring-white/20 transition-all placeholder:text-zinc-600"
+										/>
+									</div>
+
+									{/* Active Monitored List */}
+									<div className="mb-2 flex items-center justify-between">
+										<span className="text-xs font-medium text-zinc-400 uppercase tracking-wider">
+											Monitored ({monitoredDevices.length})
+										</span>
+										<span className="text-[10px] text-zinc-600">
+											Drag to reorder
+										</span>
+									</div>
+
+									<div className="grid grid-cols-1 gap-2 mb-8">
+										{monitoredDevices.map((id) => {
+											const device = AVAILABLE_SENSORS.find((s) => s.id === id);
+											if (!device) return null;
+											return (
+												<div
+													key={id}
+													className="flex items-center justify-between p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 group"
+												>
+													<div className="flex items-center gap-3">
+														<div className="p-1.5 rounded-lg bg-blue-500/20">
+															<Activity className="w-4 h-4 text-blue-400" />
+														</div>
+														<div>
+															<div className="text-sm text-white font-medium">
+																{device.name}
+															</div>
+															<div className="text-[10px] text-blue-300/60 font-mono">
+																{device.id}
+															</div>
+														</div>
+													</div>
+													<button
+														onClick={() =>
+															setMonitoredDevices((prev) =>
+																prev.filter((p) => p !== id),
+															)
+														}
+														className="p-2 rounded-full hover:bg-red-500/20 text-zinc-500 hover:text-red-400 transition-colors"
+													>
+														<Trash2 className="w-4 h-4" />
+													</button>
+												</div>
+											);
+										})}
+									</div>
+
+									{/* Available List */}
+									<div className="mb-2">
+										<span className="text-xs font-medium text-zinc-400 uppercase tracking-wider">
+											Available Sensors
+										</span>
+									</div>
+
+									<div className="space-y-2">
+										{filteredDevices
+											.filter((d) => !monitoredDevices.includes(d.id))
+											.map((device) => (
+												<div
+													key={device.id}
+													className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors cursor-pointer"
+													onClick={() =>
+														setMonitoredDevices((prev) => [...prev, device.id])
+													}
+												>
+													<div className="flex items-center gap-3">
+														<div className="p-1.5 rounded-lg bg-zinc-800">
+															<Server className="w-4 h-4 text-zinc-400" />
+														</div>
+														<div>
+															<div className="text-sm text-zinc-200 font-medium">
+																{device.name}
+															</div>
+															<div className="text-[10px] text-zinc-500 font-mono">
+																{device.id}
+															</div>
+														</div>
+													</div>
+													<button className="p-2 rounded-full bg-white/5 text-zinc-400">
+														<Plus className="w-4 h-4" />
+													</button>
+												</div>
+											))}
+										{filteredDevices.filter(
+											(d) => !monitoredDevices.includes(d.id),
+										).length === 0 && (
+											<div className="text-center py-8 text-zinc-600 text-sm">
+												No matching devices found.
+											</div>
+										)}
+									</div>
+								</motion.div>
+							)}
+						</AnimatePresence>
+					</div>
+
+					{/* Footer */}
+					<div className="p-6 border-t border-white/5 bg-zinc-950/50 flex justify-end gap-3">
+						<button
+							onClick={() => onOpenChange(false)}
+							className="px-6 py-2 rounded-xl text-sm font-medium text-zinc-400 hover:text-white transition-colors"
+						>
+							Cancel
+						</button>
+						<button
+							onClick={() => onOpenChange(false)}
+							className="px-6 py-2 rounded-xl text-sm font-medium bg-white text-black hover:bg-zinc-200 transition-colors shadow-[0_0_20px_rgba(255,255,255,0.1)]"
+						>
+							Save Changes
+						</button>
+					</div>
+				</div>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+function SourceMapper({
+	label,
+	icon,
+	description,
+	value,
+	options,
+	onChange,
+}: {
+	label: string;
+	icon: React.ReactNode;
+	description: string;
+	value: string;
+	options: any[];
+	onChange: (id: string) => void;
+}) {
+	const selectedOption = options.find((o) => o.id === value);
+
+	return (
+		<div className="p-4 rounded-2xl bg-white/5 border border-white/5 hover:bg-white/[0.07] transition-colors group">
+			<div className="flex items-start gap-4 mb-4">
+				<div className="p-3 rounded-xl bg-zinc-900 ring-1 ring-white/10 shadow-lg group-hover:shadow-xl transition-all">
+					{icon}
+				</div>
+				<div>
+					<h3 className="text-sm font-medium text-white">{label}</h3>
+					<p className="text-xs text-zinc-500 max-w-[280px] leading-relaxed mt-1">
+						{description}
+					</p>
+				</div>
+			</div>
+
+			<div className="relative">
+				<select
+					value={value}
+					onChange={(e) => onChange(e.target.value)}
+					className="w-full appearance-none bg-black/40 border border-white/10 rounded-xl py-3 pl-4 pr-10 text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-white/20 transition-all cursor-pointer hover:border-white/20"
+				>
+					{options.map((opt) => (
+						<option key={opt.id} value={opt.id}>
+							{opt.name} ({opt.id})
+						</option>
+					))}
+				</select>
+				<div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+					<Settings2 className="w-4 h-4 text-zinc-500" />
+				</div>
+			</div>
+
+			{selectedOption && (
+				<div className="mt-3 flex items-center gap-2 px-1">
+					<div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+					<span className="text-[10px] font-mono text-emerald-400">
+						Live: {selectedOption.value}
+					</span>
+				</div>
+			)}
+		</div>
+	);
+}

@@ -1,6 +1,6 @@
 // src/components/aurora/AuroraSidebarCard.tsx
-import React from "react";
-import { Card, CardHeader, CardTitle, CardContent } from "../ui/card";
+import type React from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 
 interface NavItem {
 	label: string;
@@ -27,9 +27,9 @@ export function AuroraSidebarCard({
 			</CardHeader>
 			<CardContent className="p-0">
 				<ul className="divide-y divide-white/10">
-					{items.map((it, idx) => (
+					{items.map((it) => (
 						<li
-							key={idx}
+							key={it.label}
 							className="px-5 py-3 flex items-center justify-between hover:bg-white/10 cursor-pointer"
 							onClick={it.onClick}
 						>

@@ -1,12 +1,13 @@
 // src/components/charts/Sparkline.tsx
 // Ultra-light sparkline wrapper around ECharts for tiny inline trends.
 // Designed for embedding inside cards (Sensor, Gauge, Energy, Battery Summary, etc.)
-import { useMemo } from "react";
-import * as echarts from "echarts/core";
+
 import { LineChart } from "echarts/charts";
 import { GridComponent, TooltipComponent } from "echarts/components";
+import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import ReactEChartsCore from "echarts-for-react/lib/core";
+import { useMemo } from "react";
 
 // Register minimal features only (keep bundle lean)
 echarts.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer]);

@@ -1,12 +1,16 @@
-import { useRef } from "react";
-import type { ReactNode } from "react";
-import { HassContext, useStore } from "@hakit/core";
+import { useHass } from "@hakit/core";
 import type {
-	HassEntity,
-	HassEntities,
 	HassConfig,
-	Connection,
+	HassEntities,
+	HassEntity,
 } from "home-assistant-js-websocket";
+import type { ReactNode } from "react";
+import { useRef } from "react";
+import {
+	createMockConnection,
+	createMockHelpers,
+	type MockConnectionOptions,
+} from "@/mocks/mockConnection";
 
 export type MockEntityInit = Partial<HassEntity> & {
 	entity_id: string;
@@ -16,12 +20,10 @@ export type MockEntityInit = Partial<HassEntity> & {
 interface MockHassProviderProps {
 	entities?: MockEntityInit[];
 	children: ReactNode;
-	onCallService?: (args: {
-		domain: string;
-		service: string;
-		target?: string | string[];
-		serviceData?: Record<string, unknown>;
-	}) => void;
+	onCallService?: MockConnectionOptions["onCallService"];
+	onSubscribeMessage?: MockConnectionOptions["onSubscribeMessage"];
+	onSendMessagePromise?: MockConnectionOptions["onSendMessagePromise"];
+	resetEntities?: boolean;
 }
 
 function buildEntities(list: MockEntityInit[] = []): HassEntities {
@@ -44,10 +46,69 @@ export const MockHassProvider: React.FC<MockHassProviderProps> = ({
 	entities = [],
 	children,
 	onCallService,
+	onSubscribeMessage,
+	onSendMessagePromise,
+	resetEntities = false,
 }) => {
 	const seeded = useRef(false);
+	const onCallServiceRef = useRef(onCallService);
+	onCallServiceRef.current = onCallService;
+	const onSubscribeMessageRef = useRef(onSubscribeMessage);
+	onSubscribeMessageRef.current = onSubscribeMessage;
+	const onSendMessagePromiseRef = useRef(onSendMessagePromise);
+	onSendMessagePromiseRef.current = onSendMessagePromise;
+
+	const applyService = (args: {
+		domain: string;
+		service: string;
+		target?: string | string[];
+		serviceData?: Record<string, unknown>;
+		returnResponse?: boolean;
+	}) => {
+		const custom = onCallServiceRef.current?.(args);
+		if (custom !== undefined) return custom;
+		const id = Array.isArray(args.target) ? args.target?.[0] : args.target;
+		if (!id) return;
+		const st = useHass.getState();
+		const ent = st.entities[id];
+		if (!ent) return;
+		const now = new Date().toISOString();
+		let nextState = ent.state;
+		switch (args.service) {
+			case "toggle":
+				nextState = ent.state === "on" ? "off" : "on";
+				break;
+			case "turn_on":
+			case "turnOn":
+				nextState = "on";
+				break;
+			case "turn_off":
+			case "turnOff":
+				nextState = "off";
+				break;
+		}
+		if (nextState !== ent.state || args.serviceData) {
+			useHass.setState((prev) => ({
+				...prev,
+				entities: {
+					...prev.entities,
+					[id]: {
+						...ent,
+						state: nextState,
+						attributes: {
+							...ent.attributes,
+							...(args.serviceData ?? {}),
+						},
+						last_changed: nextState !== ent.state ? now : ent.last_changed,
+						last_updated: now,
+					},
+				},
+			}));
+		}
+	};
+
 	if (!seeded.current) {
-		const current = useStore.getState();
+		const current = useHass.getState();
 		const fakeConfig = {
 			location_name: "Test",
 			latitude: 0,
@@ -78,81 +139,26 @@ export const MockHassProvider: React.FC<MockHassProviderProps> = ({
 			external_url: null,
 			internal_url: null,
 		} as unknown as HassConfig;
-		useStore.setState({
-			entities: { ...current.entities, ...buildEntities(entities) },
+		const mockConnection = createMockConnection({
+			hassUrl: "http://demo.internal",
+			onSubscribeMessage: (params, cb) =>
+				onSubscribeMessageRef.current?.(params, cb),
+			onSendMessagePromise: (msg) => onSendMessagePromiseRef.current?.(msg),
+		});
+		useHass.setState({
+			entities: resetEntities
+				? buildEntities(entities)
+				: { ...current.entities, ...buildEntities(entities) },
 			ready: true,
 			config: (current.config ?? fakeConfig) as HassConfig,
-			connection: (current.connection ?? ({} as Connection)) as Connection,
+			connection: mockConnection,
+			helpers: createMockHelpers(current.helpers, {
+				hassUrl: "http://demo.internal",
+				applyService,
+			}),
 		});
 		seeded.current = true;
 	}
 
-	const callService = async <_R extends object>(
-		raw: unknown,
-	): Promise<unknown> => {
-		const args = raw as {
-			domain: string;
-			service: string;
-			target?: string | string[];
-			serviceData?: Record<string, unknown>;
-		};
-		onCallService?.(args);
-		const id = Array.isArray(args.target) ? args.target?.[0] : args.target;
-		if (!id) return;
-		const st = useStore.getState();
-		const ent = st.entities[id];
-		if (!ent) return;
-		const now = new Date().toISOString();
-		let nextState = ent.state;
-		switch (args.service) {
-			case "toggle":
-				nextState = ent.state === "on" ? "off" : "on";
-				break;
-			case "turn_on":
-			case "turnOn":
-				nextState = "on";
-				break;
-			case "turn_off":
-			case "turnOff":
-				nextState = "off";
-				break;
-		}
-		if (nextState !== ent.state) {
-			useStore.setState((prev) => ({
-				...prev,
-				entities: {
-					...prev.entities,
-					[id]: {
-						...ent,
-						state: nextState,
-						last_changed: now,
-						last_updated: now,
-					},
-				},
-			}));
-		}
-	};
-
-	const ctxValue = {
-		useStore,
-		logout: () => {},
-		addRoute: () => {},
-		getRoute: () => null,
-		getStates: async () => Object.values(useStore.getState().entities),
-		getServices: async () => null,
-		getConfig: async () => null,
-		getUser: async () => null,
-		getAllEntities: () => useStore.getState().entities,
-		joinHassUrl: (p: string) => p,
-		callApi: async () => ({ data: {}, status: "success" }) as const,
-		callService: callService as unknown,
-		windowContext: window,
-	};
-
-	type ProviderValue = Parameters<typeof HassContext.Provider>[0]["value"];
-	return (
-		<HassContext.Provider value={ctxValue as unknown as ProviderValue}>
-			{children}
-		</HassContext.Provider>
-	);
+	return <>{children}</>;
 };

@@ -48,10 +48,9 @@ lerna-debug.log*
 .DS_Store
 Thumbs.db
 
-########### Lockfiles (prefer Bun) ###########
+########### Lockfiles (prefer pnpm) ###########
 package-lock.json
 yarn.lock
-pnpm-lock.yaml
 
 ########### Caches ###########
 .cache/
@@ -67,3 +66,6 @@ reports/
 
 ########### Local Data ###########
 *.local
+
+########### Graphify reports ###########
+graphify-out/

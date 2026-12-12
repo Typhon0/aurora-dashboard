@@ -1,304 +1,439 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --font-size: 16px;
-  --font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "Inter", sans-serif;
-  --background: #ffffff;
-  --foreground: oklch(0.145 0 0);
-  --card: #ffffff;
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #030213;
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.95 0.0058 264.53);
-  --secondary-foreground: #030213;
-  --muted: #ececf0;
-  --muted-foreground: #717182;
-  --accent: #e9ebef;
-  --accent-foreground: #030213;
-  --destructive: #d4183d;
-  --destructive-foreground: #ffffff;
-  --border: rgba(0, 0, 0, 0.1);
-  --input: transparent;
-  --input-background: #f3f3f5;
-  --switch-background: #cbced4;
-  --font-weight-medium: 500;
-  --font-weight-normal: 400;
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: #030213;
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+	--font-size: 16px;
+	--font-family:
+		-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+		"Helvetica Neue", "Inter", sans-serif;
+	--background: #ffffff;
+	--foreground: oklch(0.145 0 0);
+	--card: #ffffff;
+	--card-foreground: oklch(0.145 0 0);
+	--popover: oklch(1 0 0);
+	--popover-foreground: oklch(0.145 0 0);
+	--primary: #030213;
+	--primary-foreground: oklch(1 0 0);
+	--secondary: oklch(0.95 0.0058 264.53);
+	--secondary-foreground: #030213;
+	--muted: #ececf0;
+	--muted-foreground: #717182;
+	--accent: #e9ebef;
+	--accent-foreground: #030213;
+	--destructive: #d4183d;
+	--destructive-foreground: #ffffff;
+	--border: rgba(0, 0, 0, 0.1);
+	--input: transparent;
+	--input-background: #f3f3f5;
+	--switch-background: #cbced4;
+	--font-weight-medium: 500;
+	--font-weight-normal: 400;
+	--ring: oklch(0.708 0 0);
+	--chart-1: oklch(0.646 0.222 41.116);
+	--chart-2: oklch(0.6 0.118 184.704);
+	--chart-3: oklch(0.398 0.07 227.392);
+	--chart-4: oklch(0.828 0.189 84.429);
+	--chart-5: oklch(0.769 0.188 70.08);
+	--radius: 0.625rem;
+	--sidebar: oklch(0.985 0 0);
+	--sidebar-foreground: oklch(0.145 0 0);
+	--sidebar-primary: #030213;
+	--sidebar-primary-foreground: oklch(0.985 0 0);
+	--sidebar-accent: oklch(0.97 0 0);
+	--sidebar-accent-foreground: oklch(0.205 0 0);
+	--sidebar-border: oklch(0.922 0 0);
+	--sidebar-ring: oklch(0.708 0 0);
 }
 
 .dark {
-  --background: #000000;
-  --foreground: #ffffff;
-  --card: rgba(255, 255, 255, 0.08);
-  --card-foreground: #ffffff;
-  --popover: rgba(255, 255, 255, 0.12);
-  --popover-foreground: #ffffff;
-  --primary: #007aff;
-  --primary-foreground: #ffffff;
-  --secondary: rgba(255, 255, 255, 0.15);
-  --secondary-foreground: #ffffff;
-  --muted: rgba(255, 255, 255, 0.1);
-  --muted-foreground: rgba(255, 255, 255, 0.6);
-  --accent: #007aff;
-  --accent-foreground: #ffffff;
-  --destructive: #ff3b30;
-  --destructive-foreground: #ffffff;
-  --border: rgba(255, 255, 255, 0.15);
-  --input: rgba(255, 255, 255, 0.08);
-  --ring: #007aff;
-  --font-weight-medium: 500;
-  --font-weight-normal: 400;
-  --chart-1: #007aff;
-  --chart-2: #5ac8fa;
-  --chart-3: #34c759;
-  --chart-4: #ff9500;
-  --chart-5: #af52de;
-  --sidebar: rgba(255, 255, 255, 0.05);
-  --sidebar-foreground: #ffffff;
-  --sidebar-primary: #007aff;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: rgba(255, 255, 255, 0.1);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgba(255, 255, 255, 0.1);
-  --sidebar-ring: #007aff;
+	--background: #000000;
+	--foreground: #ffffff;
+	--card: rgba(255, 255, 255, 0.08);
+	--card-foreground: #ffffff;
+	--popover: rgba(255, 255, 255, 0.12);
+	--popover-foreground: #ffffff;
+	--primary: #007aff;
+	--primary-foreground: #ffffff;
+	--secondary: rgba(255, 255, 255, 0.15);
+	--secondary-foreground: #ffffff;
+	--muted: rgba(255, 255, 255, 0.1);
+	--muted-foreground: rgba(255, 255, 255, 0.6);
+	--accent: #007aff;
+	--accent-foreground: #ffffff;
+	--destructive: #ff3b30;
+	--destructive-foreground: #ffffff;
+	--border: rgba(255, 255, 255, 0.15);
+	--input: rgba(255, 255, 255, 0.08);
+	--ring: #007aff;
+	--font-weight-medium: 500;
+	--font-weight-normal: 400;
+	--chart-1: #007aff;
+	--chart-2: #5ac8fa;
+	--chart-3: #34c759;
+	--chart-4: #ff9500;
+	--chart-5: #af52de;
+	--sidebar: rgba(255, 255, 255, 0.05);
+	--sidebar-foreground: #ffffff;
+	--sidebar-primary: #007aff;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: rgba(255, 255, 255, 0.1);
+	--sidebar-accent-foreground: #ffffff;
+	--sidebar-border: rgba(255, 255, 255, 0.1);
+	--sidebar-ring: #007aff;
 
-  /* Aurora specific glassmorphism colors */
-  --aurora-glass-bg: rgba(255, 255, 255, 0.08);
-  --aurora-glass-border: rgba(255, 255, 255, 0.18);
-  --aurora-glass-hover: rgba(255, 255, 255, 0.12);
-  --aurora-accent: #007aff;
-  --aurora-accent-glow: rgba(0, 122, 255, 0.3);
-  --aurora-border-radius: 24px;
+	/* Aurora specific glassmorphism colors */
+	--aurora-glass-bg: rgba(255, 255, 255, 0.08);
+	--aurora-glass-border: rgba(255, 255, 255, 0.18);
+	--aurora-glass-hover: rgba(255, 255, 255, 0.12);
+	--aurora-accent: #007aff;
+	--aurora-accent-glow: rgba(0, 122, 255, 0.3);
+	--aurora-border-radius: 24px;
 }
 
 @theme inline {
-  /* Color tokens */
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-input-background: var(--input-background);
-  --color-switch-background: var(--switch-background);
-  --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
+	/* Color tokens */
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-destructive-foreground: var(--destructive-foreground);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-input-background: var(--input-background);
+	--color-switch-background: var(--switch-background);
+	--color-ring: var(--ring);
+	--color-chart-1: var(--chart-1);
+	--color-chart-2: var(--chart-2);
+	--color-chart-3: var(--chart-3);
+	--color-chart-4: var(--chart-4);
+	--color-chart-5: var(--chart-5);
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-ring: var(--sidebar-ring);
 
-  /* Aurora custom colors */
-  --color-aurora-50: #f0f9ff;
-  --color-aurora-100: #e0f2fe;
-  --color-aurora-200: #bae6fd;
-  --color-aurora-300: #7dd3fc;
-  --color-aurora-400: #38bdf8;
-  --color-aurora-500: #007AFF;
-  --color-aurora-600: #0284c7;
-  --color-aurora-700: #0369a1;
-  --color-aurora-800: #075985;
-  --color-aurora-900: #0c4a6e;
+	/* Aurora custom colors */
+	--color-aurora-50: #f0f9ff;
+	--color-aurora-100: #e0f2fe;
+	--color-aurora-200: #bae6fd;
+	--color-aurora-300: #7dd3fc;
+	--color-aurora-400: #38bdf8;
+	--color-aurora-500: #007aff;
+	--color-aurora-600: #0284c7;
+	--color-aurora-700: #0369a1;
+	--color-aurora-800: #075985;
+	--color-aurora-900: #0c4a6e;
 
-  /* Glass colors */
-  --color-glass-light: rgba(255, 255, 255, 0.1);
-  --color-glass-medium: rgba(255, 255, 255, 0.15);
-  --color-glass-heavy: rgba(255, 255, 255, 0.2);
+	/* Glass colors */
+	--color-glass-light: rgba(255, 255, 255, 0.1);
+	--color-glass-medium: rgba(255, 255, 255, 0.15);
+	--color-glass-heavy: rgba(255, 255, 255, 0.2);
 
-  /* Border radius */
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-aurora: 20px;
-  --radius-aurora-xl: 28px;
+	/* Border radius */
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
+	--radius-aurora: 20px;
+	--radius-aurora-xl: 28px;
 
-  /* Backdrop blur */
-  --blur-aurora: 20px;
-  --blur-aurora-heavy: 40px;
+	/* Backdrop blur */
+	--blur-aurora: 20px;
+	--blur-aurora-heavy: 40px;
 
-  /* Box shadows */
-  --shadow-aurora: 0 20px 40px rgba(0, 122, 255, 0.15);
-  --shadow-glass: 0 8px 32px rgba(0, 0, 0, 0.1);
-  --shadow-glass-hover: 0 20px 40px rgba(0, 0, 0, 0.25);
+	/* Box shadows */
+	--shadow-aurora: 0 20px 40px rgba(0, 122, 255, 0.15);
+	--shadow-glass: 0 8px 32px rgba(0, 0, 0, 0.1);
+	--shadow-glass-hover: 0 20px 40px rgba(0, 0, 0, 0.25);
 
-  /* Animations */
-  --animate-fade-pop: fade-pop 0.3s ease-out;
-  --animate-aurora-pulse: aurora-pulse 2s ease-in-out infinite;
-  --animate-accordion-down: accordion-down 0.2s ease-out;
-  --animate-accordion-up: accordion-up 0.2s ease-out;
+	/* Animations */
+	--animate-fade-pop: fade-pop 0.3s ease-out;
+	--animate-aurora-pulse: aurora-pulse 2s ease-in-out infinite;
+	--animate-accordion-down: accordion-down 0.2s ease-out;
+	--animate-accordion-up: accordion-up 0.2s ease-out;
 
-  @keyframes fade-pop {
-    0% {
-      opacity: 0;
-      transform: scale(0.95);
-    }
+	@keyframes fade-pop {
+		0% {
+			opacity: 0;
+			transform: scale(0.95);
+		}
 
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
+		100% {
+			opacity: 1;
+			transform: scale(1);
+		}
+	}
 
-  @keyframes aurora-pulse {
+	@keyframes aurora-pulse {
+		0%,
+		100% {
+			opacity: 0.8;
+		}
 
-    0%,
-    100% {
-      opacity: 0.8;
-    }
+		50% {
+			opacity: 1;
+		}
+	}
 
-    50% {
-      opacity: 1;
-    }
-  }
+	@keyframes accordion-down {
+		from {
+			height: 0;
+		}
 
-  @keyframes accordion-down {
-    from {
-      height: 0;
-    }
+		to {
+			height: var(--radix-accordion-content-height);
+		}
+	}
 
-    to {
-      height: var(--radix-accordion-content-height);
-    }
-  }
+	@keyframes accordion-up {
+		from {
+			height: var(--radix-accordion-content-height);
+		}
 
-  @keyframes accordion-up {
-    from {
-      height: var(--radix-accordion-content-height);
-    }
-
-    to {
-      height: 0;
-    }
-  }
+		to {
+			height: 0;
+		}
+	}
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
+	* {
+		@apply border-border outline-ring/50;
+	}
 
-  body {
-    @apply bg-background text-foreground;
-    font-family: var(--font-family);
-  }
+	body {
+		@apply bg-background text-foreground;
+		font-family: var(--font-family);
+	}
 }
 
 /**
  * Base typography. This is not applied to elements which have an ancestor with a Tailwind text class.
  */
 @layer base {
-  :where(:not(:has([class*=" text-"]), :not(:has([class^="text-"])))) {
-    h1 {
-      font-size: var(--text-2xl);
-      font-weight: var(--font-weight-medium);
-      line-height: 1.5;
-    }
+	:where(:not(:has([class*=" text-"]), :not(:has([class^="text-"])))) {
+		h1 {
+			font-size: var(--text-2xl);
+			font-weight: var(--font-weight-medium);
+			line-height: 1.5;
+		}
 
-    h2 {
-      font-size: var(--text-xl);
-      font-weight: var(--font-weight-medium);
-      line-height: 1.5;
-    }
+		h2 {
+			font-size: var(--text-xl);
+			font-weight: var(--font-weight-medium);
+			line-height: 1.5;
+		}
 
-    h3 {
-      font-size: var(--text-lg);
-      font-weight: var(--font-weight-medium);
-      line-height: 1.5;
-    }
+		h3 {
+			font-size: var(--text-lg);
+			font-weight: var(--font-weight-medium);
+			line-height: 1.5;
+		}
 
-    h4 {
-      font-size: var(--text-base);
-      font-weight: var(--font-weight-medium);
-      line-height: 1.5;
-    }
+		h4 {
+			font-size: var(--text-base);
+			font-weight: var(--font-weight-medium);
+			line-height: 1.5;
+		}
 
-    p {
-      font-size: var(--text-base);
-      font-weight: var(--font-weight-normal);
-      line-height: 1.5;
-    }
+		p {
+			font-size: var(--text-base);
+			font-weight: var(--font-weight-normal);
+			line-height: 1.5;
+		}
 
-    label {
-      font-size: var(--text-base);
-      font-weight: var(--font-weight-medium);
-      line-height: 1.5;
-    }
+		label {
+			font-size: var(--text-base);
+			font-weight: var(--font-weight-medium);
+			line-height: 1.5;
+		}
 
-    button {
-      font-size: var(--text-base);
-      font-weight: var(--font-weight-medium);
-      line-height: 1.5;
-    }
+		button {
+			font-size: var(--text-base);
+			font-weight: var(--font-weight-medium);
+			line-height: 1.5;
+		}
 
-    input {
-      font-size: var(--text-base);
-      font-weight: var(--font-weight-normal);
-      line-height: 1.5;
-    }
-  }
+		input {
+			font-size: var(--text-base);
+			font-weight: var(--font-weight-normal);
+			line-height: 1.5;
+		}
+	}
 }
 
 html {
-  font-size: var(--font-size);
+	font-size: var(--font-size);
 }
 
 /* Aurora glassmorphic utilities */
 .aurora-glass {
-  background: var(--aurora-glass-bg);
-  backdrop-filter: blur(40px);
-  -webkit-backdrop-filter: blur(40px);
-  border: 1px solid var(--aurora-glass-border);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+	background: var(--aurora-glass-bg);
+	backdrop-filter: blur(40px);
+	-webkit-backdrop-filter: blur(40px);
+	border: 1px solid var(--aurora-glass-border);
+	box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
 }
 
 .aurora-accent-glow {
-  box-shadow: 0 0 20px var(--aurora-accent-glow);
+	box-shadow: 0 0 20px var(--aurora-accent-glow);
 }
 
 /* React Grid Layout Placeholder */
 .react-grid-placeholder {
-  background: rgba(255, 255, 255, 0.1) !important;
-  border: 1px solid rgba(255, 255, 255, 0.2) !important;
-  border-radius: 24px !important;
-  opacity: 0.5 !important;
-  z-index: 10;
+	background: rgba(255, 255, 255, 0.1) !important;
+	border: 1px solid rgba(255, 255, 255, 0.2) !important;
+	border-radius: 24px !important;
+	opacity: 0.5 !important;
+	z-index: 10;
+}
+
+/* ------------------------------------------------------------------------- *
+ * Popup motion: GPU-only, 120-140ms, no backdrop re-rasterisation.
+ * Radix keeps the node mounted until `animationend`, so exits stay CSS-only.
+ * Tailwind v4 emits the standalone `translate` property for centering, so
+ * `transform` here never fights the dialog's `-translate-x-1/2` positioning.
+ * ------------------------------------------------------------------------- */
+
+.aurora-overlay[data-state="open"] {
+	animation: aurora-overlay-in 130ms linear both;
+}
+
+.aurora-overlay[data-state="closed"] {
+	animation: aurora-overlay-out 120ms linear both;
+}
+
+/* Vaul drives its own drag/open transform on the drawer node, so the drawer
+   panel only fades: animating `transform` here would fight the gesture. */
+.aurora-fade-panel[data-state="open"] {
+	animation: aurora-overlay-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.aurora-fade-panel[data-state="closed"] {
+	animation: aurora-overlay-out 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.aurora-panel[data-state="open"] {
+	animation: aurora-panel-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+	will-change: transform, opacity;
+}
+
+.aurora-panel[data-state="closed"] {
+	animation: aurora-panel-out 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes aurora-overlay-in {
+	from {
+		opacity: 0;
+	}
+
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes aurora-overlay-out {
+	from {
+		opacity: 1;
+	}
+
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes aurora-panel-in {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 6px, 0) scale(0.985);
+	}
+
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+@keyframes aurora-panel-out {
+	from {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+
+	to {
+		opacity: 0;
+		transform: translate3d(0, 4px, 0) scale(0.99);
+	}
+}
+
+/* ------------------------------------------------------------------------- *
+ * Performance mode — applied to <html> by src/lib/performance-profile.ts
+ * for low-power kiosk hardware (4x Cortex-A55 / Mali-G52 / 1080p).
+ *
+ * Every `backdrop-filter` layer forces the compositor to re-blur its backdrop,
+ * and animating a blurred layer re-rasterises it on each frame. Killing the
+ * property outright (it also beats inline `style={{ backdropFilter }}`) leaves
+ * the specular glass read intact: semi-opaque panel, 1px bright border, light
+ * top edge — none of which needed the blur.
+ * ------------------------------------------------------------------------- */
+
+html[data-perf="on"] *,
+html[data-perf="on"] *::before,
+html[data-perf="on"] *::after {
+	-webkit-backdrop-filter: none !important;
+	backdrop-filter: none !important;
+}
+
+/* Preserve the Apple Pro Glass depth when backdrop-filter is disabled:
+   compensate translucent card backgrounds with a rich dark specular fill. */
+html[data-perf="on"] .aurora-glass,
+html[data-perf="on"] [class*="bg-zinc-900/40"][class*="backdrop-blur"] {
+	background-color: rgba(24, 24, 28, 0.9) !important;
+	background-image: linear-gradient(
+		155deg,
+		rgba(45, 45, 52, 0.35) 0%,
+		rgba(16, 16, 20, 0.2) 100%
+	);
+	border-color: rgba(255, 255, 255, 0.14);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.18),
+		0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* Wall kiosk: lock global viewport so Radix's scroll-lock can never reflow
+   the grid and a stray touch drag can never bounce the viewport. */
+html,
+body {
+	overflow: hidden;
+	overscroll-behavior: none;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* Twenty cards fading in on mount means twenty extra composited layers. */
+html[data-perf="on"] .animate-fade-pop {
+	animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.aurora-overlay[data-state="open"],
+	.aurora-overlay[data-state="closed"],
+	.aurora-panel[data-state="open"],
+	.aurora-panel[data-state="closed"] {
+		animation-duration: 1ms;
+	}
 }

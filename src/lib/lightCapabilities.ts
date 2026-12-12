@@ -10,14 +10,16 @@ export interface LightCapabilities {
 	hasColor: boolean;
 	hasColorTemp: boolean;
 	hasEffects: boolean;
-	minMireds?: number;
-	maxMireds?: number;
+	minKelvin?: number;
+	maxKelvin?: number;
 	effects?: string[];
 }
 
 interface LightAttributeShape {
 	supported_color_modes?: string[];
 	brightness?: number;
+	min_color_temp_kelvin?: number;
+	max_color_temp_kelvin?: number;
 	min_mireds?: number;
 	max_mireds?: number;
 	effect_list?: string[];
@@ -44,10 +46,18 @@ export function getLightCapabilities(
 		["rgb", "rgbw", "rgbww", "hs", "xy"].includes(m),
 	);
 	const hasColorTemp = modes.includes("color_temp");
-	const minMireds =
-		typeof attrs.min_mireds === "number" ? attrs.min_mireds : undefined;
-	const maxMireds =
-		typeof attrs.max_mireds === "number" ? attrs.max_mireds : undefined;
+	const minKelvin =
+		typeof attrs.min_color_temp_kelvin === "number"
+			? attrs.min_color_temp_kelvin
+			: typeof attrs.max_mireds === "number"
+				? Math.round(1_000_000 / attrs.max_mireds)
+				: undefined;
+	const maxKelvin =
+		typeof attrs.max_color_temp_kelvin === "number"
+			? attrs.max_color_temp_kelvin
+			: typeof attrs.min_mireds === "number"
+				? Math.round(1_000_000 / attrs.min_mireds)
+				: undefined;
 	const effects = Array.isArray(attrs.effect_list)
 		? attrs.effect_list
 		: undefined;
@@ -57,8 +67,8 @@ export function getLightCapabilities(
 		hasColor,
 		hasColorTemp,
 		hasEffects,
-		minMireds,
-		maxMireds,
+		minKelvin,
+		maxKelvin,
 		effects,
 	};
 }

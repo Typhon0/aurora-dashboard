@@ -1,23 +1,35 @@
 import { render } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { MockHassProvider, type MockEntityInit } from "./mockHass";
+import type { MockConnectionOptions } from "@/mocks/mockConnection";
+import { type MockEntityInit, MockHassProvider } from "./mockHass";
 
 interface RenderAuroraOptions {
 	entities?: MockEntityInit[];
-	onCallService?: (args: {
-		domain: string;
-		service: string;
-		target?: string | string[];
-	}) => void;
+	onCallService?: MockConnectionOptions["onCallService"];
+	onSubscribeMessage?: MockConnectionOptions["onSubscribeMessage"];
+	onSendMessagePromise?: MockConnectionOptions["onSendMessagePromise"];
+	resetEntities?: boolean;
 }
 
 export function renderAurora(
 	ui: ReactElement,
 	options: RenderAuroraOptions = {},
 ) {
-	const { entities, onCallService } = options;
+	const {
+		entities,
+		onCallService,
+		onSubscribeMessage,
+		onSendMessagePromise,
+		resetEntities,
+	} = options;
 	return render(
-		<MockHassProvider entities={entities} onCallService={onCallService}>
+		<MockHassProvider
+			entities={entities}
+			onCallService={onCallService}
+			onSubscribeMessage={onSubscribeMessage}
+			onSendMessagePromise={onSendMessagePromise}
+			resetEntities={resetEntities}
+		>
 			{ui}
 		</MockHassProvider>,
 	);

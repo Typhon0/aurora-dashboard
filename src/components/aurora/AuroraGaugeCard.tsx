@@ -1,863 +1,572 @@
-import React, { useState, useMemo } from "react";
-import { useEntity, type EntityName } from "@hakit/core";
-import { AuroraCard } from "./base/AuroraCard";
+import { type EntityName, useEntity, useHistory } from "@hakit/core";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "../ui/dialog";
-import {
-  Gauge,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  AlertTriangle,
-  Info,
-  Settings,
-  BarChart3,
-  Clock,
-  ChevronRight,
-  Sliders,
+	Activity,
+	Gauge,
+	Info,
+	Minus,
+	Settings,
+	TrendingDown,
+	TrendingUp,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import type React from "react";
+import { useMemo, useState } from "react";
+import {
+	computeHistoryStats,
+	extractNumericHistoryPoints,
+	useLiveSampleHistory,
+} from "../../lib/historyUtils";
 import { cn } from "../../lib/utils";
-import { motion, AnimatePresence } from "motion/react";
-import ReactECharts from "echarts-for-react";
+import { CanvasAreaChart } from "../charts/CanvasAreaChart";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 
 interface AuroraGaugeCardProps {
-  entityId: EntityName;
-  min?: number;
-  max?: number;
-  unit?: string;
-  className?: string;
-  titleOverride?: string;
-  thresholds?: Array<{
-    value: number;
-    label: string;
-    color: string;
-  }>;
-  format?: (value: number) => string;
-  showSparkline?: boolean;
+	entityId: EntityName;
+	min?: number;
+	max?: number;
+	unit?: string;
+	className?: string;
+	titleOverride?: string;
+	thresholds?: Array<{
+		value: number;
+		label: string;
+		color: string;
+	}>;
+	format?: (value: number) => string;
 }
 
-// --- Generate Demo Data ---
-const generateGaugeHistory = (
-  current: number,
-  min: number,
-  max: number,
-  hours: number = 24,
-) => {
-  const data = [];
-  const now = Date.now();
-  const range = max - min;
-
-  for (let i = hours; i >= 0; i--) {
-    const time = now - i * 60 * 60 * 1000;
-    const variance = (Math.random() - 0.5) * (range * 0.3);
-    const cycle =
-      Math.sin((i / hours) * Math.PI * 2) * (range * 0.2);
-    let value = current + variance + cycle;
-    value = Math.max(min, Math.min(max, value));
-    data.push({ time, value });
-  }
-
-  return data;
+// --- Haptics ---
+const haptic = {
+	light: () => typeof navigator !== "undefined" && navigator.vibrate?.(10),
+	medium: () => typeof navigator !== "undefined" && navigator.vibrate?.(20),
+	selection: () => typeof navigator !== "undefined" && navigator.vibrate?.(15),
 };
 
-// --- Chart Options ---
-const getGaugeChartOptions = (
-  data: any[],
-  color: string,
-  unit: string,
-  min: number,
-  max: number,
-) => ({
-  backgroundColor: "transparent",
-  grid: { top: 30, right: 15, bottom: 50, left: 60 },
-  xAxis: {
-    type: "time",
-    axisLine: { lineStyle: { color: "rgba(255,255,255,0.1)" } },
-    axisLabel: {
-      color: "rgba(161,161,170,1)",
-      fontSize: 11,
-      fontWeight: 500,
-      formatter: (value: number) => {
-        const date = new Date(value);
-        return date.getHours() + "h";
-      },
-    },
-    splitLine: { show: false },
-  },
-  yAxis: {
-    type: "value",
-    min,
-    max,
-    axisLine: { show: false },
-    axisLabel: {
-      color: "rgba(161,161,170,1)",
-      fontSize: 11,
-      fontWeight: 500,
-    },
-    splitLine: {
-      lineStyle: {
-        color: "rgba(255,255,255,0.05)",
-        type: "dashed",
-      },
-    },
-  },
-  tooltip: {
-    trigger: "axis",
-    backgroundColor: "rgba(24, 24, 27, 0.95)",
-    borderColor: "rgba(255,255,255,0.1)",
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: [12, 16],
-    textStyle: { color: "#fff", fontSize: 13, fontWeight: 500 },
-    formatter: (params: any) => {
-      const p = params[0];
-      const date = new Date(p.value[0]);
-      const time = date.toLocaleTimeString("fr-FR", {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-      return `<div style="font-weight: 600;">${time}</div><div style="margin-top: 4px; font-size: 16px;">${p.value[1].toFixed(1)} ${unit}</div>`;
-    },
-  },
-  series: [
-    {
-      type: "line",
-      smooth: 0.4,
-      symbol: "circle",
-      symbolSize: 6,
-      showSymbol: false,
-      lineStyle: { color, width: 2.5 },
-      itemStyle: {
-        color,
-        borderColor: "rgba(255,255,255,0.2)",
-        borderWidth: 2,
-      },
-      emphasis: {
-        scale: true,
-        focus: "series",
-        itemStyle: { shadowBlur: 12, shadowColor: color },
-      },
-      areaStyle: {
-        color: {
-          type: "linear",
-          x: 0,
-          y: 0,
-          x2: 0,
-          y2: 1,
-          colorStops: [
-            { offset: 0, color: color + "40" },
-            { offset: 0.5, color: color + "15" },
-            { offset: 1, color: color + "00" },
-          ],
-        },
-      },
-      data: data.map((d) => [d.time, d.value]),
-    },
-  ],
-});
+interface GaugeVisualProps {
+	size?: number;
+	strokeWidth?: number;
+	showValue?: boolean;
+	percentage: number;
+	color: string;
+	formattedValue: string;
+	unitLabel: string;
+}
 
-// --- Main Component ---
-export const AuroraGaugeCard: React.FC<
-  AuroraGaugeCardProps
-> = ({
-  entityId,
-  min = 0,
-  max = 100,
-  unit,
-  className,
-  titleOverride,
-  thresholds,
-  format,
-  showSparkline = true,
+const GaugeVisual = ({
+	size = 100,
+	strokeWidth = 8,
+	showValue = false,
+	percentage,
+	color,
+	formattedValue,
+	unitLabel,
+}: GaugeVisualProps) => {
+	const radius = (size - strokeWidth) / 2;
+	const circumference = 2 * Math.PI * radius;
+	const offset = circumference - (percentage / 100) * circumference;
+
+	return (
+		<div
+			className="relative flex items-center justify-center"
+			style={{ width: size, height: size }}
+		>
+			<svg className="w-full h-full transform -rotate-90">
+				<circle
+					cx={size / 2}
+					cy={size / 2}
+					r={radius}
+					fill="none"
+					stroke="rgba(255,255,255,0.1)"
+					strokeWidth={strokeWidth}
+				/>
+				<motion.circle
+					initial={{ strokeDashoffset: circumference }}
+					animate={{ strokeDashoffset: offset }}
+					transition={{ duration: 1, ease: "easeOut" }}
+					cx={size / 2}
+					cy={size / 2}
+					r={radius}
+					fill="none"
+					stroke={color}
+					strokeWidth={strokeWidth}
+					strokeDasharray={circumference}
+					strokeLinecap="round"
+					className="drop-shadow-[0_0_4px_rgba(0,0,0,0.5)]"
+				/>
+			</svg>
+
+			<div
+				className="absolute inset-0 rounded-full blur-xl opacity-20"
+				style={{
+					background: `radial-gradient(circle, ${color} 0%, transparent 70%)`,
+				}}
+			/>
+
+			{showValue && (
+				<div className="absolute inset-0 flex flex-col items-center justify-center">
+					<span className="text-2xl font-semibold text-white tracking-tighter">
+						{formattedValue}
+					</span>
+					<span className="text-[10px] font-medium text-zinc-400 uppercase">
+						{unitLabel}
+					</span>
+				</div>
+			)}
+		</div>
+	);
+};
+
+export const AuroraGaugeCard: React.FC<AuroraGaugeCardProps> = ({
+	entityId,
+	min = 0,
+	max = 100,
+	unit,
+	className,
+	titleOverride,
+	thresholds,
+	format,
 }) => {
-  let entity: any;
-  try {
-    entity = useEntity(entityId);
-  } catch (e) {
-    entity = {
-      state: "0",
-      attributes: {
-        friendly_name: titleOverride || "Gauge",
-        unit_of_measurement: unit || "",
-      },
-    };
-  }
-  const [open, setOpen] = useState(false);
-  const [selectedPeriod, setSelectedPeriod] = useState<
-    "24h" | "7d" | "30d"
-  >("24h");
+	// 1. Data Hooks
+	const rawEntity = useEntity(entityId, { returnNullIfNotFound: true });
+	const entity = rawEntity ?? {
+		state: "0",
+		attributes: {
+			friendly_name: titleOverride || "Gauge",
+			unit_of_measurement: unit || "",
+		},
+	};
 
-  const raw = parseFloat(entity.state);
-  const value = Number.isFinite(raw) ? raw : 0;
-  const percentage = Math.min(
-    100,
-    Math.max(0, ((value - min) / (max - min)) * 100),
-  );
-  const friendly =
-    titleOverride || entity.attributes.friendly_name || "Gauge";
-  const unitResolved =
-    unit ||
-    (entity.attributes.unit_of_measurement as string) ||
-    "";
+	// 2. State
+	const [open, setOpen] = useState(false);
+	const [detailView, setDetailView] = useState<"graph" | "settings">("graph");
+	const [timeRange, setTimeRange] = useState<"24h" | "7d">("24h");
 
-  // Auto-detect thresholds if not provided
-  const autoThresholds = useMemo(() => {
-    if (thresholds) return thresholds;
-    const range = max - min;
-    return [
-      { value: min, label: "Normal", color: "#A1A1AA" }, // zinc-400
-      {
-        value: min + range * 0.6,
-        label: "Modéré",
-        color: "#FFD60A",
-      },
-      {
-        value: min + range * 0.85,
-        label: "Élevé",
-        color: "#FF453A",
-      },
-    ];
-  }, [thresholds, min, max]);
+	// 3. Derived Metrics
+	const rawValue = parseFloat(entity.state);
+	const value = Number.isFinite(rawValue) ? rawValue : min;
+	const percentage = Math.min(
+		100,
+		Math.max(0, ((value - min) / (max - min)) * 100),
+	);
+	const friendlyName =
+		titleOverride || entity.attributes.friendly_name || "Gauge";
+	const displayUnit = unit || entity.attributes.unit_of_measurement || "";
 
-  // Determine current threshold
-  const currentThreshold = useMemo(() => {
-    for (let i = autoThresholds.length - 1; i >= 0; i--) {
-      if (value >= autoThresholds[i].value) {
-        return autoThresholds[i];
-      }
-    }
-    return autoThresholds[0];
-  }, [value, autoThresholds]);
+	// Threshold Logic
+	const autoThresholds = useMemo(() => {
+		if (thresholds) return thresholds;
+		const range = max - min;
+		return [
+			{ value: min, label: "Normal", color: "#32ade6" }, // Cyan (Apple)
+			{ value: min + range * 0.6, label: "High", color: "#ff9f0a" }, // Amber
+			{ value: min + range * 0.85, label: "Critical", color: "#ff453a" }, // Red
+		];
+	}, [thresholds, min, max]);
 
-  // Is active (not in normal state)
-  const isActive = currentThreshold.label !== "Normal";
+	const activeThreshold = useMemo(() => {
+		const sorted = [...autoThresholds].sort((a, b) => b.value - a.value);
+		return (
+			sorted.find((t) => value >= t.value) ||
+			autoThresholds[autoThresholds.length - 1]
+		);
+	}, [value, autoThresholds]);
 
-  // Generate data
-  const periodHours =
-    selectedPeriod === "24h"
-      ? 24
-      : selectedPeriod === "7d"
-        ? 168
-        : 720;
-  const chartData = useMemo(() => {
-    return generateGaugeHistory(value, min, max, periodHours);
-  }, [value, min, max, periodHours]);
+	// History Data (in-memory live samples while closed, Recorder only when modal open)
+	const liveSamples = useLiveSampleHistory(
+		entityId,
+		Number.isFinite(rawValue) ? value : null,
+	);
+	const tileStats = useMemo(
+		() => computeHistoryStats(liveSamples),
+		[liveSamples],
+	);
+	const history = useHistory(entityId, {
+		hoursToShow: timeRange === "24h" ? 24 : 168,
+		disable: !open,
+		forceNumeric: true,
+	});
+	const modalHistoryData = useMemo(
+		() =>
+			extractNumericHistoryPoints(
+				history.entityHistory,
+				history.timeline,
+				timeRange,
+			),
+		[history.entityHistory, history.timeline, timeRange],
+	);
+	const stats = useMemo(
+		() => computeHistoryStats(modalHistoryData),
+		[modalHistoryData],
+	);
 
-  // Statistics
-  const stats = useMemo(() => {
-    if (chartData.length === 0) return null;
-    const values = chartData.map((d) => d.value);
-    return {
-      min: Math.min(...values),
-      max: Math.max(...values),
-      avg: values.reduce((a, b) => a + b, 0) / values.length,
-    };
-  }, [chartData]);
+	const activeTrend = stats?.trend ?? tileStats?.trend ?? 0;
+	const TrendIcon =
+		activeTrend > 0 ? TrendingUp : activeTrend < 0 ? TrendingDown : Minus;
 
-  // Trend
-  const trend = useMemo(() => {
-    if (chartData.length < 4)
-      return { direction: "stable", percentage: 0 };
-    const current = chartData[chartData.length - 1].value;
-    const past = chartData[chartData.length - 4].value;
-    const diff = current - past;
-    const percentage = (diff / (max - min)) * 100;
+	// --- Render Components ---
 
-    if (Math.abs(percentage) < 3)
-      return { direction: "stable", percentage: 0 };
-    return {
-      direction: diff > 0 ? "up" : "down",
-      percentage: Math.abs(percentage),
-    };
-  }, [chartData, max, min]);
+	return (
+		<>
+			<motion.div
+				layoutId={`card-${entityId}`}
+				whileHover={{ scale: 1.02 }}
+				whileTap={{ scale: 0.96 }}
+				onClick={() => {
+					haptic.light();
+					setOpen(true);
+				}}
+				className={cn(
+					"group @container relative h-full w-full select-none cursor-pointer overflow-hidden",
+					"rounded-[32px]",
+					"bg-zinc-900/40 backdrop-blur-3xl",
+					"border border-white/5 ring-1 ring-white/10 ring-inset",
+					"transition-all duration-500",
+					className,
+				)}
+			>
+				{/* Inner Glow (Active State) */}
+				<div
+					className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none"
+					style={{
+						background: `radial-gradient(circle at 50% 120%, ${activeThreshold.color}15 0%, transparent 70%)`,
+					}}
+				/>
 
-  const TrendIcon =
-    trend.direction === "up"
-      ? TrendingUp
-      : trend.direction === "down"
-        ? TrendingDown
-        : Minus;
+				{/* --- LAYOUT SWITCHER --- */}
+				<div className="relative z-10 w-full h-full flex flex-col p-5">
+					{/* Header (Always Visible) */}
+					<div className="flex justify-between items-start mb-2 shrink-0">
+						<div className="flex items-center gap-2.5">
+							<div className="p-1.5 rounded-lg bg-white/5 ring-1 ring-white/5">
+								<Gauge
+									className="w-4 h-4 transition-colors duration-300"
+									style={{ color: activeThreshold.color }}
+								/>
+							</div>
+							<span className="text-sm font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors truncate max-w-[100px] @[280px]:max-w-[180px]">
+								{friendlyName}
+							</span>
+						</div>
 
-  // Mini sparkline data (last 12 points)
-  const sparklineData = useMemo(() => {
-    return chartData.slice(-12).map((d) => d.value);
-  }, [chartData]);
+						{/* Status Indicator */}
+						<div
+							className={cn(
+								"flex items-center gap-1.5 transition-colors",
+								"@[280px]:px-2 @[280px]:py-0.5 @[280px]:rounded-full @[280px]:bg-white/5 @[280px]:border @[280px]:border-white/5",
+								percentage > 80 ? "bg-red-500/10 border-red-500/20" : "",
+							)}
+						>
+							<div
+								className={cn(
+									"w-1.5 h-1.5 rounded-full",
+									percentage > 80 ? "animate-pulse" : "",
+								)}
+								style={{ backgroundColor: activeThreshold.color }}
+							/>
+							<span className="hidden @[280px]:block text-[10px] font-medium uppercase tracking-wider text-zinc-400">
+								{activeThreshold.label}
+							</span>
+						</div>
+					</div>
 
-  return (
-    <>
-      {/* --- DASHBOARD CARD --- */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{
-          duration: 0.4,
-          ease: [0.25, 0.1, 0.25, 1],
-        }}
-        className="relative w-full h-full"
-      >
-        <AuroraCard
-          onClick={() => setOpen(true)}
-          className={cn(
-            "relative flex flex-col justify-between select-none cursor-pointer group overflow-hidden @container",
-            "rounded-[24px]",
-            // Neo-Glass Material
-            "bg-zinc-900/40 backdrop-blur-3xl",
-            "ring-1 ring-white/10 ring-inset",
-            "border border-white/5",
-            "shadow-xl shadow-black/20",
-            // Hover
-            "hover:bg-zinc-900/50 active:scale-[0.98]",
-            "transition-all duration-300",
-            className,
-          )}
-        >
-          {/* Active Glow (radial gradient from within) */}
-          {isActive && (
-            <motion.div
-              className="absolute inset-0 pointer-events-none"
-              style={{
-                background: `radial-gradient(circle at 50% 120%, ${currentThreshold.color}15, transparent 60%)`,
-              }}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.6 }}
-            />
-          )}
+					{/* --- SMALL LAYOUT (Default) --- */}
+					<div className="flex-1 flex flex-col gap-4 items-center justify-end @[280px]:hidden">
+						<div className="flex flex-col items-center">
+							<div className="flex items-baseline gap-1">
+								<span className="text-4xl font-light tracking-tight text-white/90">
+									{format ? format(value) : value.toFixed(0)}
+								</span>
+								<span className="text-sm font-medium text-zinc-500 mb-1">
+									{displayUnit}
+								</span>
+							</div>
+							<span
+								className="text-xs font-medium text-zinc-500"
+								style={{ color: activeThreshold.color }}
+							>
+								{activeThreshold.label}
+							</span>
+						</div>
+						<div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden relative">
+							<motion.div
+								className="absolute inset-y-0 left-0 rounded-full"
+								initial={{ width: 0 }}
+								animate={{ width: `${percentage}%` }}
+								transition={{ duration: 1, ease: "easeOut" }}
+								style={{
+									backgroundColor: activeThreshold.color,
+									boxShadow: `0 0 10px ${activeThreshold.color}60`,
+								}}
+							/>
+						</div>
+					</div>
 
-          {/* Header */}
-          <div className="flex justify-between items-start relative z-10">
-            {/* Icon */}
-            <motion.div
-              className={cn(
-                "w-11 h-11 rounded-[14px] flex items-center justify-center",
-                "ring-1 ring-inset backdrop-blur-xl",
-                isActive
-                  ? "bg-white/10 ring-white/15"
-                  : "bg-white/5 ring-white/10",
-              )}
-              style={
-                isActive
-                  ? {
-                      boxShadow: `0 0 20px ${currentThreshold.color}40, inset 0 1px 0 rgba(255,255,255,0.1)`,
-                    }
-                  : undefined
-              }
-              whileHover={{ scale: 1.05 }}
-              transition={{
-                type: "spring",
-                stiffness: 400,
-                damping: 20,
-              }}
-            >
-              <Gauge
-                className={cn(
-                  "w-5 h-5",
-                  isActive ? "" : "text-zinc-400",
-                )}
-                style={
-                  isActive
-                    ? { color: currentThreshold.color }
-                    : undefined
-                }
-              />
-            </motion.div>
+					{/* --- WIDE LAYOUT (Container Query > 280px) --- */}
+					<div className="hidden @[280px]:flex flex-col w-full h-full relative">
+						{/* Metrics Row (Middle) */}
+						<div className="flex flex-col mt-4 z-20 pointer-events-none">
+							<div className="flex items-baseline gap-2">
+								<span className="text-6xl font-light tracking-tighter text-white drop-shadow-lg">
+									{format ? format(value) : value.toFixed(0)}
+								</span>
+								<span className="text-xl font-medium text-zinc-500 mb-1">
+									{displayUnit}
+								</span>
+							</div>
 
-            {/* Trend Badge */}
-            <AnimatePresence>
-              {trend.direction !== "stable" && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.8 }}
-                  className={cn(
-                    "flex items-center gap-1.5 px-2.5 py-1.5 h-full rounded-[10px]",
-                    "bg-zinc-900/60 backdrop-blur-xl",
-                    "ring-1 ring-white/10 ring-inset border border-white/5",
-                  )}
-                >
-                  <span className="text-[10px] h-full font-semibold tracking-wide text-zinc-400">
-                    {trend.percentage.toFixed(0)}%
-                  </span>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+							{/* Trend / Threshold Indicator */}
+							<div className="flex items-center gap-2 mt-1">
+								<div
+									className={cn(
+										"flex items-center text-sm font-medium px-2 py-0.5 rounded-md bg-zinc-900/80 border border-white/10",
+										activeTrend > 0
+											? "text-green-400"
+											: activeTrend < 0
+												? "text-red-400"
+												: "text-zinc-300",
+									)}
+								>
+									<TrendIcon className="w-3.5 h-3.5 mr-1.5" />
+									{liveSamples.length >= 2
+										? `${activeTrend >= 0 ? "+" : ""}${activeTrend.toFixed(1)} ${displayUnit}`
+										: activeThreshold.label}
+								</div>
+							</div>
+						</div>
 
-          {/* Center: Circular Progress Ring */}
-          <div className="flex flex-col items-center justify-center relative z-10 flex-1 @[250px]:flex-none @[250px]:my-1 p-[0px] mt-[8px] mr-[0px] mb-[0px] ml-[0px]">
-            <svg
-              viewBox="0 0 110 110"
-              className="overflow-visible rotate-[135deg] w-[60px] h-[60px] @[250px]:w-[110px] @[250px]:h-[110px] transition-all duration-300"
-            >
-              {/* Background Track */}
-              <circle
-                cx="55"
-                cy="55"
-                r="48"
-                fill="none"
-                stroke="rgba(255,255,255,0.08)"
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeDasharray={`${2 * Math.PI * 48 * 0.75} ${2 * Math.PI * 48}`}
-              />
-              {/* Progress Circle */}
-              <motion.circle
-                cx="55"
-                cy="55"
-                r="48"
-                fill="none"
-                stroke={
-                  isActive
-                    ? currentThreshold.color
-                    : "rgba(161,161,170,0.4)"
-                }
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeDasharray={`${2 * Math.PI * 48 * 0.75} ${2 * Math.PI * 48}`}
-                initial={{
-                  strokeDashoffset: 2 * Math.PI * 48 * 0.75,
-                }}
-                animate={{
-                  strokeDashoffset:
-                    2 *
-                    Math.PI *
-                    48 *
-                    0.75 *
-                    (1 - percentage / 100),
-                }}
-                transition={{
-                  duration: 1.2,
-                  ease: [0.25, 0.1, 0.25, 1],
-                }}
-                style={
-                  isActive
-                    ? {
-                        filter: `drop-shadow(0 0 6px ${currentThreshold.color}60)`,
-                      }
-                    : undefined
-                }
-              />
-            </svg>
+						{/* Hero Chart (Bottom Fills Space) */}
+						{liveSamples.length >= 2 && (
+							<div className="absolute -bottom-5 -right-5 -left-5 h-[65%] opacity-80 mix-blend-lighten pointer-events-none">
+								<CanvasAreaChart
+									data={liveSamples}
+									color={activeThreshold.color}
+									strokeWidth={3}
+									areaOpacity={0.4}
+								/>
+							</div>
+						)}
+					</div>
+				</div>
+			</motion.div>
 
-            {/* Value Display (Overlay) */}
-            <div className="absolute flex flex-col items-center top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pt-2">
-              <span className="@[250px]:text-2xl @[150px]:text-sm font-medium text-white tracking-tight leading-none transition-all duration-300 text-[12px]">
-                {format ? format(value) : value.toFixed(0)}
-              </span>
-              <span className="text-sm @[250px]:text-xs text-zinc-500 font-medium mt-0.5 text-[10px]">
-                {unitResolved}
-              </span>
-            </div>
-          </div>
+			{/* --- INSPECTOR MODAL (Unchanged) --- */}
+			<Dialog open={open} onOpenChange={setOpen}>
+				<DialogContent
+					onOpenAutoFocus={(e) => e.preventDefault()}
+					onCloseAutoFocus={(e) => e.preventDefault()}
+					className="max-w-[420px] p-0 bg-[#161618]/95 border border-white/10 rounded-[40px] shadow-2xl overflow-hidden"
+				>
+					<DialogHeader className="sr-only">
+						<DialogTitle>{friendlyName}</DialogTitle>
+					</DialogHeader>
 
-          {/* Footer */}
-          <div className="hidden @[250px]:flex flex-col gap-2 relative z-10">
-            {/* Title + Percentage */}
-            <div className="flex items-center justify-between">
-              <span className="text-xs tracking-wider uppercase text-zinc-500 font-medium">
-                {friendly}
-              </span>
-              <span
-                className={cn(
-                  "text-xs font-semibold tabular-nums",
-                  isActive ? "" : "text-zinc-400",
-                )}
-                style={
-                  isActive
-                    ? { color: currentThreshold.color }
-                    : undefined
-                }
-              >
-                {percentage.toFixed(0)}%
-              </span>
-            </div>
+					<motion.div
+						initial={{ opacity: 0, scale: 0.95 }}
+						animate={{ opacity: 1, scale: 1 }}
+						className="relative flex flex-col h-full text-zinc-100"
+					>
+						{/* Modal Header */}
+						<div className="pt-8 px-8 pb-4 flex items-center justify-between z-20">
+							<div className="flex flex-col">
+								<h2 className="text-3xl font-bold tracking-tight flex items-center gap-2">
+									{format ? format(value) : value.toFixed(1)}
+									<span className="text-xl text-zinc-500 font-medium">
+										{displayUnit}
+									</span>
+								</h2>
+								<span className="text-zinc-400 font-medium">
+									{friendlyName}
+								</span>
+							</div>
+							<button
+								onClick={() => {
+									haptic.light();
+									setDetailView((v) => (v === "graph" ? "settings" : "graph"));
+								}}
+								className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors border border-white/5"
+							>
+								{detailView === "graph" ? (
+									<Settings className="w-5 h-5 text-zinc-400" />
+								) : (
+									<Activity className="w-5 h-5 text-zinc-400" />
+								)}
+							</button>
+						</div>
 
-            {/* Mini Sparkline - Integrated into background */}
-            {showSparkline && sparklineData.length > 0 && (
-              <div className="h-7 flex items-end gap-[3px] opacity-60">
-                {sparklineData.map((val, i) => {
-                  const height =
-                    ((val - min) / (max - min)) * 100;
-                  return (
-                    <motion.div
-                      key={i}
-                      className="flex-1 rounded-[2px]"
-                      style={{
-                        backgroundColor: isActive
-                          ? `${currentThreshold.color}50`
-                          : "rgba(161,161,170,0.3)",
-                      }}
-                      initial={{ height: 0 }}
-                      animate={{ height: `${height}%` }}
-                      transition={{
-                        delay: i * 0.04,
-                        duration: 0.3,
-                        ease: [0.25, 0.1, 0.25, 1],
-                      }}
-                    />
-                  );
-                })}
-              </div>
-            )}
+						{/* Main Visual - Large Arc Gauge in Modal */}
+						<div className="flex justify-center py-6 relative">
+							<GaugeVisual
+								size={220}
+								strokeWidth={16}
+								percentage={percentage}
+								color={activeThreshold.color}
+								formattedValue={format ? format(value) : value.toFixed(0)}
+								unitLabel={displayUnit}
+							/>
+							<div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pt-8">
+								<span className="text-4xl font-light text-white">
+									{percentage.toFixed(0)}%
+								</span>
+								<span
+									className="text-xs font-bold uppercase tracking-wider mt-1 px-2 py-0.5 rounded-md bg-white/10 border border-white/5"
+									style={{ color: activeThreshold.color }}
+								>
+									{activeThreshold.label}
+								</span>
+							</div>
+						</div>
 
-            {/* Range Labels */}
-            <div className="flex items-center justify-between text-[10px] tracking-wider uppercase font-medium">
-              <span className="text-zinc-600">{min}</span>
-              <span
-                className={cn(
-                  "font-semibold",
-                  isActive && percentage > 85
-                    ? "text-red-400"
-                    : isActive && percentage > 60
-                      ? "text-yellow-400"
-                      : "text-zinc-500",
-                )}
-              >
-                {isActive && percentage > 85
-                  ? "Critique"
-                  : isActive && percentage > 60
-                    ? "Attention"
-                    : "Normal"}
-              </span>
-              <span className="text-zinc-600">{max}</span>
-            </div>
-          </div>
-        </AuroraCard>
-      </motion.div>
+						{/* Content Switcher */}
+						<AnimatePresence mode="wait">
+							{detailView === "graph" ? (
+								<motion.div
+									key="graph"
+									initial={{ opacity: 0, y: 20 }}
+									animate={{ opacity: 1, y: 0 }}
+									exit={{ opacity: 0, y: -20 }}
+									className="flex-1 flex flex-col bg-black/20"
+								>
+									{/* Stats Row */}
+									<div className="grid grid-cols-3 gap-px bg-white/5 border-y border-white/5">
+										<div className="p-4 flex flex-col items-center bg-[#161618]/50">
+											<span className="text-[10px] font-bold text-zinc-500 uppercase">
+												Min
+											</span>
+											<span className="text-lg font-light text-white">
+												{stats
+													? format
+														? format(stats.min)
+														: stats.min.toFixed(0)
+													: "--"}
+											</span>
+										</div>
+										<div className="p-4 flex flex-col items-center bg-[#161618]/50">
+											<span className="text-[10px] font-bold text-zinc-500 uppercase">
+												Avg
+											</span>
+											<span className="text-lg font-light text-white">
+												{stats
+													? format
+														? format(stats.avg)
+														: stats.avg.toFixed(0)
+													: "--"}
+											</span>
+										</div>
+										<div className="p-4 flex flex-col items-center bg-[#161618]/50">
+											<span className="text-[10px] font-bold text-zinc-500 uppercase">
+												Max
+											</span>
+											<span className="text-lg font-light text-white">
+												{stats
+													? format
+														? format(stats.max)
+														: stats.max.toFixed(0)
+													: "--"}
+											</span>
+										</div>
+									</div>
 
-      {/* --- DETAIL DIALOG --- */}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="bg-zinc-900/95 backdrop-blur-3xl ring-1 ring-white/10 ring-inset border border-white/5 shadow-2xl sm:max-w-[480px] sm:rounded-[28px] p-0 overflow-hidden gap-0 max-h-[90vh] overflow-y-auto">
-          <DialogHeader className="sr-only">
-            <DialogTitle>Gauge Details</DialogTitle>
-            <DialogDescription>
-              Advanced gauge information and analytics
-            </DialogDescription>
-          </DialogHeader>
+									{/* Chart Area */}
+									<div className="h-[200px] w-full mt-4 relative px-4 pb-4">
+										{history.error ? (
+											<div
+												role="alert"
+												className="h-full flex items-center justify-center text-xs text-rose-400 text-center"
+											>
+												History unavailable: {history.error.message}
+											</div>
+										) : history.loading ? (
+											<div className="h-full flex items-center justify-center text-xs text-zinc-500">
+												Loading history...
+											</div>
+										) : modalHistoryData.length === 0 ? (
+											<div className="h-full flex items-center justify-center text-xs text-zinc-500">
+												No recorded history ({timeRange})
+											</div>
+										) : (
+											<CanvasAreaChart
+												data={modalHistoryData}
+												color={activeThreshold.color}
+												strokeWidth={2}
+												showGrid
+												showTooltip
+												areaOpacity={0.4}
+											/>
+										)}
 
-          {/* Header */}
-          <motion.div
-            className="flex flex-col items-center justify-center pt-8 pb-6 relative"
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-          >
-            {/* Active Glow */}
-            {isActive && (
-              <div
-                className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-32 blur-3xl opacity-20 pointer-events-none"
-                style={{
-                  backgroundColor: currentThreshold.color,
-                }}
-              />
-            )}
+										{/* Time Toggle */}
+										<div className="absolute top-0 right-6 flex bg-white/5 rounded-lg p-0.5 border border-white/5">
+											<button
+												onClick={() => setTimeRange("24h")}
+												className={cn(
+													"px-2 py-0.5 text-[10px] font-medium rounded-md transition-all",
+													timeRange === "24h"
+														? "bg-white/10 text-white"
+														: "text-zinc-500",
+												)}
+											>
+												24h
+											</button>
+											<button
+												onClick={() => setTimeRange("7d")}
+												className={cn(
+													"px-2 py-0.5 text-[10px] font-medium rounded-md transition-all",
+													timeRange === "7d"
+														? "bg-white/10 text-white"
+														: "text-zinc-500",
+												)}
+											>
+												7d
+											</button>
+										</div>
+									</div>
+								</motion.div>
+							) : (
+								<motion.div
+									key="settings"
+									initial={{ opacity: 0, x: 20 }}
+									animate={{ opacity: 1, x: 0 }}
+									exit={{ opacity: 0, x: 20 }}
+									className="flex-1 p-8 pt-0 overflow-y-auto"
+								>
+									<h3 className="text-xs font-bold text-zinc-500 uppercase tracking-widest mb-4">
+										Thresholds
+									</h3>
+									<div className="space-y-3">
+										{autoThresholds.map((t) => (
+											<div
+												key={`${t.label}-${t.value}`}
+												className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5"
+											>
+												<div className="flex items-center gap-3">
+													<div
+														className="w-3 h-3 rounded-full"
+														style={{ backgroundColor: t.color }}
+													/>
+													<span className="text-sm text-zinc-300">
+														{t.label}
+													</span>
+												</div>
+												<span className="font-mono text-sm text-zinc-400">
+													≥ {format ? format(t.value) : t.value}
+												</span>
+											</div>
+										))}
+									</div>
 
-            {/* Icon Container */}
-            <motion.div
-              className={cn(
-                "w-20 h-20 rounded-full flex items-center justify-center mb-4 relative",
-                "ring-1 ring-inset backdrop-blur-xl",
-                isActive
-                  ? "bg-white/10 ring-white/15"
-                  : "bg-white/5 ring-white/10",
-              )}
-              style={
-                isActive
-                  ? {
-                      boxShadow: `0 0 30px ${currentThreshold.color}30, inset 0 1px 0 rgba(255,255,255,0.1)`,
-                    }
-                  : undefined
-              }
-              whileHover={{ scale: 1.05 }}
-              transition={{ type: "spring", stiffness: 300 }}
-            >
-              <Gauge
-                className={cn(
-                  "w-10 h-10 relative z-10",
-                  isActive ? "" : "text-zinc-400",
-                )}
-                style={
-                  isActive
-                    ? { color: currentThreshold.color }
-                    : undefined
-                }
-              />
-            </motion.div>
-
-            <DialogTitle className="text-2xl font-medium text-center tracking-tight text-white mb-1">
-              {friendly}
-            </DialogTitle>
-            <DialogDescription className="text-xs tracking-wider uppercase text-zinc-500 font-medium">
-              Jauge de mesure
-            </DialogDescription>
-
-            {/* Health Badge - Only for active states */}
-            {isActive && (
-              <motion.div
-                className={cn(
-                  "mt-4 flex items-center gap-2 px-3 py-1.5 rounded-full",
-                  "bg-zinc-900/60 backdrop-blur-xl",
-                  "ring-1 ring-white/10 ring-inset border border-white/5",
-                )}
-                style={{
-                  boxShadow: `0 0 20px ${currentThreshold.color}20`,
-                }}
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ delay: 0.2, type: "spring" }}
-              >
-                {percentage > 85 ? (
-                  <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
-                ) : (
-                  <Info className="w-3.5 h-3.5 text-yellow-400" />
-                )}
-                <span
-                  className="text-xs font-semibold"
-                  style={{ color: currentThreshold.color }}
-                >
-                  {percentage > 85 ? "Critique" : "Attention"}
-                </span>
-              </motion.div>
-            )}
-          </motion.div>
-
-          <div className="px-6 pb-6 space-y-5">
-            {/* Large Value Display */}
-            <motion.div
-              className="flex flex-col items-center justify-center py-8 bg-white/5 backdrop-blur-xl rounded-[20px] ring-1 ring-white/10 ring-inset border border-white/5"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.1 }}
-            >
-              <span className="text-6xl font-light text-white tracking-tight leading-none">
-                {format ? format(value) : value.toFixed(0)}
-              </span>
-              <span className="text-zinc-500 text-sm font-medium mt-2 tracking-wide">
-                {unitResolved}
-              </span>
-
-              {/* Progress Bar */}
-              <div className="w-3/4 h-2 bg-white/5 rounded-full mt-6 overflow-hidden relative">
-                <motion.div
-                  className="absolute inset-y-0 left-0 rounded-full"
-                  style={{
-                    backgroundColor: isActive
-                      ? currentThreshold.color
-                      : "rgba(161,161,170,0.5)",
-                    boxShadow: isActive
-                      ? `0 0 10px ${currentThreshold.color}60`
-                      : "none",
-                  }}
-                  initial={{ width: 0 }}
-                  animate={{ width: `${percentage}%` }}
-                  transition={{
-                    duration: 1,
-                    ease: [0.25, 0.1, 0.25, 1],
-                  }}
-                />
-              </div>
-            </motion.div>
-
-            {/* Stats Grid */}
-            {stats && (
-              <motion.div
-                className="grid grid-cols-3 gap-3"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-              >
-                {[
-                  {
-                    label: "Min",
-                    value: stats.min,
-                    color: "text-cyan-400",
-                  },
-                  {
-                    label: "Moy",
-                    value: stats.avg,
-                    color: "text-white",
-                  },
-                  {
-                    label: "Max",
-                    value: stats.max,
-                    color: "text-amber-400",
-                  },
-                ].map((stat, i) => (
-                  <motion.div
-                    key={stat.label}
-                    className="flex flex-col items-center gap-2 p-4 bg-white/5 backdrop-blur-xl rounded-[16px] ring-1 ring-white/10 ring-inset border border-white/5"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.25 + i * 0.05 }}
-                  >
-                    <span
-                      className={cn(
-                        "text-lg font-medium tabular-nums",
-                        stat.color,
-                      )}
-                    >
-                      {format
-                        ? format(stat.value)
-                        : stat.value.toFixed(0)}
-                    </span>
-                    <span className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
-                      {stat.label}
-                    </span>
-                  </motion.div>
-                ))}
-              </motion.div>
-            )}
-
-            {/* Period Selector */}
-            <div className="flex gap-2 p-1.5 bg-zinc-900/60 backdrop-blur-xl rounded-[16px] ring-1 ring-white/10 ring-inset">
-              {(["24h", "7d", "30d"] as const).map((period) => (
-                <button
-                  key={period}
-                  onClick={() => setSelectedPeriod(period)}
-                  className={cn(
-                    "flex-1 py-2 rounded-[12px] text-[11px] font-semibold uppercase tracking-wider transition-all",
-                    selectedPeriod === period
-                      ? "bg-white text-zinc-900 shadow-sm"
-                      : "text-zinc-500 hover:text-zinc-400",
-                  )}
-                >
-                  {period}
-                </button>
-              ))}
-            </div>
-
-            {/* Chart */}
-            <motion.div
-              className="bg-white/5 backdrop-blur-xl rounded-[20px] p-5 ring-1 ring-white/10 ring-inset border border-white/5"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-            >
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-zinc-500" />
-                  <span className="text-sm font-medium text-white">
-                    Historique
-                  </span>
-                </div>
-                <span className="text-xs text-zinc-500 uppercase tracking-wider">
-                  {selectedPeriod}
-                </span>
-              </div>
-              <div className="h-[220px]">
-                <ReactECharts
-                  option={getGaugeChartOptions(
-                    chartData,
-                    isActive
-                      ? currentThreshold.color
-                      : "#A1A1AA",
-                    unitResolved,
-                    min,
-                    max,
-                  )}
-                  style={{ height: "100%", width: "100%" }}
-                  theme="dark"
-                />
-              </div>
-            </motion.div>
-
-            {/* Thresholds Info */}
-            <motion.div
-              className="bg-zinc-900/60 backdrop-blur-xl rounded-[20px] p-4 ring-1 ring-white/10 ring-inset border border-white/5"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4 }}
-            >
-              <div className="flex items-center gap-2 mb-3">
-                <div className="p-2 rounded-[10px] bg-white/5 ring-1 ring-white/10 ring-inset">
-                  <Sliders className="w-4 h-4 text-zinc-400" />
-                </div>
-                <span className="text-sm font-medium text-white">
-                  Seuils configurés
-                </span>
-              </div>
-              <div className="space-y-2">
-                {autoThresholds.map((threshold, i) => (
-                  <motion.div
-                    key={i}
-                    className="flex items-center justify-between p-3 bg-white/5 rounded-[12px] ring-1 ring-white/10 ring-inset"
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.45 + i * 0.05 }}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className="w-2.5 h-2.5 rounded-full ring-1 ring-white/10 ring-inset"
-                        style={{
-                          backgroundColor: threshold.color,
-                        }}
-                      />
-                      <span className="text-sm text-zinc-300">
-                        {threshold.label}
-                      </span>
-                    </div>
-                    <span className="text-sm text-zinc-500 font-medium tabular-nums">
-                      &gt; {threshold.value} {unitResolved}
-                    </span>
-                  </motion.div>
-                ))}
-              </div>
-            </motion.div>
-
-            {/* Device Info */}
-            <motion.div
-              className="bg-zinc-900/60 backdrop-blur-xl rounded-[20px] overflow-hidden divide-y divide-white/5 ring-1 ring-white/10 ring-inset border border-white/5"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.5 }}
-            >
-              <div className="flex items-center justify-between p-4">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-[10px] bg-white/5 ring-1 ring-white/10 ring-inset">
-                    <Clock className="w-4 h-4 text-zinc-400" />
-                  </div>
-                  <span className="text-sm font-medium text-white">
-                    Dernière mise à jour
-                  </span>
-                </div>
-                <span className="text-zinc-500 text-sm tabular-nums">
-                  {new Date(
-                    entity.last_updated,
-                  ).toLocaleTimeString("fr-FR", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    second: "2-digit",
-                  })}
-                </span>
-              </div>
-
-              <button className="flex items-center justify-between p-4 w-full hover:bg-white/5 active:bg-white/10 transition-colors">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-[10px] bg-white/5 ring-1 ring-white/10 ring-inset">
-                    <Settings className="w-4 h-4 text-zinc-400" />
-                  </div>
-                  <span className="text-sm font-medium text-white">
-                    Paramètres
-                  </span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-zinc-500" />
-              </button>
-            </motion.div>
-
-            {/* Footer */}
-            <div className="text-center pt-2">
-              <p className="text-[10px] text-zinc-600 leading-relaxed tracking-wide uppercase">
-                Données en temps réel • Historique simulé
-              </p>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
-  );
+									<div className="mt-8 p-4 rounded-xl bg-blue-500/10 border border-blue-500/20 flex gap-3">
+										<Info className="w-5 h-5 text-blue-400 shrink-0" />
+										<p className="text-xs text-blue-200 leading-relaxed">
+											Thresholds are automatically calculated based on min/max
+											values unless manually overridden in configuration.
+										</p>
+									</div>
+								</motion.div>
+							)}
+						</AnimatePresence>
+					</motion.div>
+				</DialogContent>
+			</Dialog>
+		</>
+	);
 };

@@ -1,14 +1,14 @@
 # Charts & Sparklines
 
-Aurora uses Apache ECharts (via `echarts-for-react`) for performant, themeable visualizations that fit the glassmorphic design.
+Aurora uses Apache ECharts (`echarts` + `echarts-for-react`) configured with the **Canvas renderer** and `animation: false` to stay within the RK3566 17.5 ms kiosk frame budget.
 
 ## Components
 
-| Component | Purpose | Notes |
-|-----------|---------|-------|
-| `AuroraEChart` | Full entity history line chart | Modular registration for minimal bundle. Uses time axis + LTTB sampling. |
-| `EnergyChart` | Example consumption line area card | To be refactored to reuse shared wrapper patterns. |
-| `Sparkline` | Tiny inline trend (e.g., sensor value) | Hidden axes, gradient fill, lightweight config. |
+| Component | Purpose | Location | Notes |
+|-----------|---------|----------|-------|
+| `ReactECharts` | Default ECharts React wrapper | [`src/components/charts/ECharts.tsx`](../src/components/charts/ECharts.tsx) | Enforces `opts={{ renderer: "canvas" }}` by default cleanly across views and modals. |
+| `CanvasAreaChart` | Performant canvas area trend chart | [`src/components/charts/CanvasAreaChart.tsx`](../src/components/charts/CanvasAreaChart.tsx) | Built on `ReactECharts` (`renderer: "canvas"`, `animation: false`, ResizeObserver). |
+| `Sparkline` | Tiny inline trend (e.g., sensor value) | [`src/components/charts/Sparkline.tsx`](../src/components/charts/Sparkline.tsx) | Modular `echarts/core` + `CanvasRenderer`, hidden axes, gradient fill. |
 
 ## Sparkline Usage
 
@@ -31,26 +31,10 @@ const points = Array.from({ length: 48 }, (_, i) => ({
 - `showTooltip`: enable axis hover (default true)
 - `height`: container height px
 
-## Theming Guidelines
+## RK3566 Performance Guidelines
 
-- Keep backgrounds transparent; rely on the card glass layer.
-- Use subtle dashed grid lines with low alpha (≈0.1) for minimal visual noise.
-- Prefer `sampling: 'lttb'` on dense datasets to reduce overdraw and preserve shape.
-
-## Performance Tips
-
-| Technique | Benefit |
-|-----------|---------|
-| Modular imports (`echarts/core`) | Smaller bundles, tree-shaken features |
-| Canvas renderer | Faster on most dashboards (default here) |
-| Disable animation for live data | Avoid layout thrash on rapid updates |
-| Progressive rendering (`progressive`, `progressiveThreshold`) | Smooth large series drawing |
-| LTTB sampling | Preserves visual shape during downsampling |
-
-## Next Steps (Planned)
-- Shared `useEntityHistory(entityId, range)` hook with buffering + resampling.
-- Reusable `RadialGauge` built on ECharts polar coordinates.
-- Sparkline embedding inside `AuroraSensorCard` & forthcoming Energy composite.
-
-## Migration Notes
-`EnergyChart` currently uses the default React wrapper; consider updating it to match the modular pattern used in `AuroraEChart` for consistency and bundle efficiency.
+- Always render charts with `{ renderer: "canvas" }` — never `renderer: "svg"` or Recharts SVG charts.
+- Always set `animation: false` on live or dense datasets to avoid animation frame drops.
+- Keep backgrounds transparent; rely on the card surface styling rather than large `backdrop-blur` layers.
+- Prefer `sampling: 'lttb'` on dense series to reduce overdraw while preserving peaks and valleys.
+- Inside analytical modals, defer heavy chart mount (~150 ms) behind a fixed-size skeleton and isolate scrolling siblings with `[contain:content]`.

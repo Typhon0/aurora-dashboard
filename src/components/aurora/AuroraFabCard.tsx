@@ -1,9 +1,10 @@
 // src/components/aurora/AuroraFabCard.tsx
-import React, { useCallback } from "react";
+
 import { useService } from "@hakit/core";
-import { Button } from "../ui/button";
 import { Plus } from "lucide-react";
+import { useCallback } from "react";
 import { toast } from "sonner";
+import { Button } from "../ui/button";
 
 interface Props {
 	domain: "script" | "scene" | "button";

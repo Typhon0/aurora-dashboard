@@ -1,500 +1,549 @@
-import React, {
-    useState,
-    useEffect,
-    useMemo,
-    useCallback,
-    useRef,
-} from "react";
-import { useEntity, type EntityName } from "@hakit/core";
-import { AuroraCard } from "./base/AuroraCard";
+import { type EntityName, useEntity, useService } from "@hakit/core";
 import {
-    Dialog,
-    DialogContent,
-    DialogTitle,
-} from "../ui/dialog";
-import { Switch } from "../ui/switch";
-import { Button } from "../ui/button";
-import {
-    Play,
-    Pause,
-    Square,
-    Plus,
-    Timer,
-    Settings,
-    Bell,
-    Volume2,
-    ChefHat,
-    Coffee,
-    Egg,
-    Zap,
-    History,
+	Bell,
+	ChefHat,
+	Coffee,
+	Egg,
+	Pause,
+	Play,
+	RotateCcw,
+	Settings,
+	Timer,
+	Zap,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import type React from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "../../lib/utils";
-import { motion, AnimatePresence } from "motion/react";
-import { toast } from "sonner";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 
-// --- Types & Interfaces ---
-
+// --- Types ---
 interface AuroraTimerCardProps {
-    entityId: EntityName;
-    className?: string;
-    titleOverride?: string;
+	entityId: EntityName;
+	className?: string;
+	titleOverride?: string;
 }
 
-// --- Haptic Helpers ---
+// --- Haptics ---
 const haptic = {
-    tick: () => typeof navigator !== "undefined" && navigator.vibrate?.(5),
-    click: () => typeof navigator !== "undefined" && navigator.vibrate?.(10),
-    success: () =>
-        typeof navigator !== "undefined" && navigator.vibrate?.([10, 30, 10]),
+	tick: () => typeof navigator !== "undefined" && navigator.vibrate?.(5),
+	click: () => typeof navigator !== "undefined" && navigator.vibrate?.(10),
+	medium: () => typeof navigator !== "undefined" && navigator.vibrate?.(20),
+	success: () =>
+		typeof navigator !== "undefined" && navigator.vibrate?.([10, 30, 10]),
 };
 
-// --- Time Formatting Utilities ---
+// --- Utilities ---
 const formatDuration = (ms: number) => {
-    if (ms < 0) ms = 0;
-    const totalSeconds = Math.floor(ms / 1000);
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
+	if (ms < 0) ms = 0;
+	const totalSeconds = Math.floor(ms / 1000);
+	const hours = Math.floor(totalSeconds / 3600);
+	const minutes = Math.floor((totalSeconds % 3600) / 60);
+	const seconds = totalSeconds % 60;
 
-    if (hours > 0) {
-        return `${hours}:${minutes.toString().padStart(2, "0")}:${seconds
-            .toString()
-            .padStart(2, "0")}`;
-    }
-    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-};
-
-const formatLabel = (ms: number) => {
-    const totalMinutes = Math.floor(ms / 60000);
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    if (hours > 0) return `${hours}h ${minutes}m`;
-    return `${minutes} min`;
+	if (hours > 0) {
+		return `${hours}:${minutes.toString().padStart(2, "0")}:${seconds
+			.toString()
+			.padStart(2, "0")}`;
+	}
+	return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 };
 
 // --- Presets ---
 const PRESETS = [
-    { id: "egg", label: "Soft Egg", duration: 360000, icon: Egg },
-    { id: "pasta", label: "Pasta", duration: 600000, icon: ChefHat },
-    { id: "tea", label: "Tea", duration: 180000, icon: Coffee },
-    { id: "nap", label: "Power Nap", duration: 1200000, icon: Zap },
+	{ id: "egg", label: "Soft Egg", duration: 360000, icon: Egg },
+	{ id: "tea", label: "Tea", duration: 180000, icon: Coffee },
+	{ id: "pasta", label: "Pasta", duration: 600000, icon: ChefHat },
+	{ id: "nap", label: "Power Nap", duration: 1200000, icon: Zap },
 ];
 
-// --- Main Component ---
 export const AuroraTimerCard: React.FC<AuroraTimerCardProps> = ({
-    entityId,
-    className,
-    titleOverride,
+	entityId,
+	className,
+	titleOverride,
 }) => {
-    // 1. Entity Connection
-    let entity: any;
-    let service: any;
+	// 1. Entity & Service
+	const entity = useEntity(entityId);
+	const service = useService("timer");
 
-    try {
-        entity = useEntity(entityId);
-        service = {
-            start: (duration: string) => console.log("Start", duration),
-            pause: () => console.log("Pause"),
-            cancel: () => console.log("Cancel"),
-            finish: () => console.log("Finish"),
-        };
-    } catch (e) {
-        // Mock Data for Preview
-        entity = {
-            state: "idle", // idle, active, paused
-            attributes: {
-                friendly_name: titleOverride || "Kitchen Timer",
-                duration: "00:10:00",
-                remaining: "00:05:30",
-                finishes_at: null,
-            },
-        };
-        service = {
-            start: () => { },
-            pause: () => { },
-            cancel: () => { },
-        };
-    }
+	// 2. State
+	const [isOpen, setIsOpen] = useState(false);
+	const [showSettings, setShowSettings] = useState(false);
+	const [localRemaining, setLocalRemaining] = useState<number>(0);
+	const [setupDuration, setSetupDuration] = useState<number>(0);
+	const [isDragging, setIsDragging] = useState(false);
 
-    // 2. State
-    const [isOpen, setIsOpen] = useState(false);
-    const [showSettings, setShowSettings] = useState(false);
-    const [localRemaining, setLocalRemaining] = useState<number>(0);
-    const [totalDuration, setTotalDuration] = useState<number>(600000); // Default 10m
-    const [setupDuration, setSetupDuration] = useState<number>(0); // User Set Duration
-    const [isDragging, setIsDragging] = useState(false);
+	const dialRef = useRef<HTMLDivElement>(null);
 
-    const timerRef = useRef<NodeJS.Timeout | null>(null);
-    const dialRef = useRef<HTMLDivElement>(null);
+	// 3. Logic & Sync
+	// Helper to parse "HH:MM:SS" or "MM:SS"
+	const parseDurationString = useCallback((str: string) => {
+		if (!str) return 0;
+		const parts = str.split(":").map(Number);
+		if (parts.length === 3)
+			return (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000;
+		if (parts.length === 2) return (parts[0] * 60 + parts[1]) * 1000;
+		return 0;
+	}, []);
 
-    // 3. Sync Logic
-    const updateTimer = useCallback(() => {
-        if (entity.state === "active" && entity.attributes.finishes_at) {
-            const end = new Date(entity.attributes.finishes_at).getTime();
-            const now = Date.now();
-            const left = Math.max(0, end - now);
-            setLocalRemaining(left);
-        } else if (entity.state === "paused" && entity.attributes.remaining) {
-            const parts = entity.attributes.remaining.split(":");
-            if (parts.length === 3) {
-                const ms = ((parseInt(parts[0]) * 3600) + (parseInt(parts[1]) * 60) + parseFloat(parts[2])) * 1000;
-                setLocalRemaining(ms);
-            }
-        } else {
-            setLocalRemaining(0);
-        }
-    }, [entity.state, entity.attributes.finishes_at, entity.attributes.remaining]);
+	const totalDuration = useMemo(() => {
+		return parseDurationString(entity.attributes.duration || "0:10:00");
+	}, [entity.attributes.duration, parseDurationString]);
 
-    useEffect(() => {
-        updateTimer();
-        if (entity.state === "active") {
-            timerRef.current = setInterval(updateTimer, 1000);
-        }
-        return () => { if (timerRef.current) clearInterval(timerRef.current); };
-    }, [entity.state, updateTimer]);
+	useEffect(() => {
+		const update = () => {
+			if (entity.state === "active" && entity.attributes.finishes_at) {
+				const end = new Date(entity.attributes.finishes_at).getTime();
+				setLocalRemaining(Math.max(0, end - Date.now()));
+			} else if (entity.state === "paused" && entity.attributes.remaining) {
+				setLocalRemaining(parseDurationString(entity.attributes.remaining));
+			} else {
+				setLocalRemaining(0);
+			}
+		};
 
-    // 4. Dial Interaction Logic
-    const handleDialInteraction = useCallback((e: React.PointerEvent | PointerEvent) => {
-        if (!dialRef.current) return;
+		update();
+		const interval = setInterval(update, 1000);
+		return () => clearInterval(interval);
+	}, [
+		entity.state,
+		entity.attributes.finishes_at,
+		entity.attributes.remaining,
+		parseDurationString,
+	]);
 
-        const rect = dialRef.current.getBoundingClientRect();
-        const centerX = rect.left + rect.width / 2;
-        const centerY = rect.top + rect.height / 2;
+	// Progress 0-100
+	const progress = useMemo(() => {
+		if (entity.state === "idle") {
+			// Mapping setup: 60m max for visual feedback
+			return Math.min(100, (setupDuration / 3600000) * 100);
+		}
+		if (totalDuration === 0) return 0;
+		return Math.min(100, Math.max(0, (localRemaining / totalDuration) * 100));
+	}, [localRemaining, totalDuration, setupDuration, entity.state]);
 
-        // Calculate angle (-PI to PI)
-        // -PI/2 (top) is -90deg.
-        const x = e.clientX - centerX;
-        const y = e.clientY - centerY;
+	const activeColor = entity.state === "active" ? "#f59e0b" : "#71717a";
 
-        // Atan2 returns angle from X axis (right). 
-        // We want 0 at Top (-90deg).
-        // So let's rotate coordinates or adjust angle.
-        // Angle from top:
-        let angle = Math.atan2(y, x) * (180 / Math.PI);
-        angle = angle + 90; // Rotate so top is 0
-        if (angle < 0) angle += 360; // Normalize to 0-360
+	// 4. Dial Interaction
+	const handleDial = useCallback((e: React.PointerEvent) => {
+		if (!dialRef.current) return;
+		const rect = dialRef.current.getBoundingClientRect();
+		const x = e.clientX - (rect.left + rect.width / 2);
+		const y = e.clientY - (rect.top + rect.height / 2);
+		let angle = Math.atan2(y, x) * (180 / Math.PI) + 90;
+		if (angle < 0) angle += 360;
 
-        // Map 0-360 degrees to 0-60 minutes
-        // Snap to nearest 15 seconds (15000ms)
-        // 360 deg = 3600000ms (60m)
-        // ms = (angle / 360) * 60 * 60 * 1000
+		// Map to 60 min max
+		let ms = (angle / 360) * 3600000;
+		// Snap to 30s
+		ms = Math.round(ms / 30000) * 30000;
+		if (ms === 0) ms = 30000;
+		setSetupDuration(ms);
+	}, []);
 
-        let ms = (angle / 360) * 3600000;
+	const onPointerDown = (e: React.PointerEvent) => {
+		if (entity.state !== "idle") return;
+		setIsDragging(true);
+		(e.target as Element).setPointerCapture(e.pointerId);
+		handleDial(e);
+		haptic.tick();
+	};
 
-        // Round to nearest 30 seconds for easier setting
-        ms = Math.round(ms / 30000) * 30000;
-        if (ms === 0) ms = 60000; // Min 1 min if they touch top
+	const onPointerMove = (e: React.PointerEvent) => {
+		if (!isDragging) return;
+		handleDial(e);
+	};
 
-        setSetupDuration(ms);
-    }, []);
+	const onPointerUp = (e: React.PointerEvent) => {
+		setIsDragging(false);
+		(e.target as Element).releasePointerCapture(e.pointerId);
+		haptic.click();
+	};
 
-    const onPointerDown = (e: React.PointerEvent) => {
-        if (entity.state !== "idle") return;
-        setIsDragging(true);
-        (e.target as Element).setPointerCapture(e.pointerId);
-        handleDialInteraction(e);
-        haptic.tick();
-    };
+	const handleStart = (ms: number) => {
+		const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+		const hours = Math.floor(totalSeconds / 3600);
+		const minutes = Math.floor((totalSeconds % 3600) / 60);
+		const seconds = totalSeconds % 60;
+		service.start({
+			target: entityId,
+			serviceData: { duration: { hours, minutes, seconds } },
+		});
+		haptic.success();
+		setSetupDuration(0);
+	};
 
-    const onPointerMove = (e: React.PointerEvent) => {
-        if (!isDragging) return;
-        handleDialInteraction(e);
-    };
+	return (
+		<>
+			<motion.div
+				layoutId={`card-${entityId}`}
+				whileHover={{ scale: 1.02 }}
+				whileTap={{ scale: 0.96 }}
+				onClick={() => {
+					haptic.click();
+					setIsOpen(true);
+				}}
+				className={cn(
+					"group @container relative h-full w-full select-none cursor-pointer overflow-hidden",
+					"rounded-[32px]",
+					"bg-zinc-900/40 backdrop-blur-3xl",
+					"border border-white/5 ring-1 ring-white/10 ring-inset",
+					"transition-all duration-500",
+					className,
+				)}
+			>
+				{/* Active Glow */}
+				<div
+					className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none"
+					style={{
+						background: `radial-gradient(circle at 50% 120%, ${activeColor}20 0%, transparent 70%)`,
+					}}
+				/>
 
-    const onPointerUp = (e: React.PointerEvent) => {
-        setIsDragging(false);
-        (e.target as Element).releasePointerCapture(e.pointerId);
-        haptic.click();
-    };
+				{/* --- CARD LAYOUT --- */}
+				<div className="relative z-10 w-full h-full flex flex-col p-5">
+					{/* Header */}
+					<div className="flex justify-between items-start mb-2 shrink-0">
+						<div className="flex items-center gap-2.5">
+							<div
+								className={cn(
+									"p-1.5 rounded-lg bg-white/5 ring-1 ring-white/5 transition-colors duration-300",
+									entity.state === "active" &&
+										"bg-amber-500/10 ring-amber-500/20 text-amber-500",
+								)}
+							>
+								<Timer className="w-4 h-4" />
+							</div>
+							<span className="text-sm font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors truncate max-w-[100px] @[280px]:max-w-[180px]">
+								{titleOverride || entity.attributes.friendly_name}
+							</span>
+						</div>
 
-    // 5. Derived Values
-    const progress = useMemo(() => {
-        if (entity.state === "idle") {
-            // Show setup progress (0-60m mapped to 0-100%)
-            return Math.min(100, (setupDuration / 3600000) * 100);
-        }
-        if (totalDuration === 0) return 0;
-        return Math.min(100, Math.max(0, (localRemaining / totalDuration) * 100));
-    }, [localRemaining, totalDuration, setupDuration, entity.state]);
+						{/* Status Pill */}
+						<div
+							className={cn(
+								"flex items-center gap-1.5 transition-colors",
+								"@[280px]:px-2 @[280px]:py-0.5 @[280px]:rounded-full @[280px]:bg-white/5 @[280px]:border @[280px]:border-white/5",
+							)}
+						>
+							<div
+								className={cn(
+									"w-1.5 h-1.5 rounded-full",
+									entity.state === "active"
+										? "animate-pulse bg-amber-500"
+										: "bg-zinc-600",
+								)}
+							/>
+							<span className="hidden @[280px]:block text-[10px] font-medium uppercase tracking-wider text-zinc-400">
+								{entity.state === "idle" ? "Idle" : entity.state}
+							</span>
+						</div>
+					</div>
 
-    const handleStart = (durationMs: number) => {
-        haptic.click();
-        setTotalDuration(durationMs);
-        setLocalRemaining(durationMs);
-        toast.success(`Timer set for ${formatLabel(durationMs)}`);
-        // Mock start
-    };
+					{/* Content */}
+					<div className="flex-1 flex flex-col @[280px]:flex-row items-center @[280px]:items-end @[280px]:justify-between gap-4">
+						{/* Left: Time */}
+						<div className="flex flex-col items-center @[280px]:items-start mt-auto @[280px]:mt-0 @[280px]:mb-1">
+							<span
+								className={cn(
+									"font-light tracking-tighter text-white drop-shadow-xl font-variant-numeric tabular-nums",
+									"text-5xl @[280px]:text-6xl",
+								)}
+							>
+								{formatDuration(localRemaining)}
+							</span>
+							<span className="text-sm font-medium text-zinc-500 mt-1 capitalize">
+								{entity.state === "idle"
+									? "Ready"
+									: entity.state === "active"
+										? "Counting down"
+										: "Paused"}
+							</span>
+						</div>
 
-    const activeRing = "#f59e0b";
+						{/* Right: Visual Progress */}
+						<div className="w-full @[280px]:w-auto @[280px]:h-full flex items-center justify-center @[280px]:justify-end">
+							<div className="relative w-[140px] h-[6px] @[280px]:w-[80px] @[280px]:h-[80px] bg-white/10 rounded-full overflow-hidden @[280px]:bg-transparent @[280px]:rounded-none">
+								{/* Linear (Small) */}
+								<motion.div
+									className="absolute inset-y-0 left-0 bg-amber-500 @[280px]:hidden"
+									animate={{ width: `${progress}%` }}
+								/>
+								{/* Circular (Large) */}
+								<div className="hidden @[280px]:block relative w-full h-full">
+									<svg className="w-full h-full -rotate-90">
+										<circle
+											cx="40"
+											cy="40"
+											r="36"
+											stroke="rgba(255,255,255,0.1)"
+											strokeWidth="6"
+											fill="none"
+										/>
+										<motion.circle
+											cx="40"
+											cy="40"
+											r="36"
+											stroke={activeColor}
+											strokeWidth="6"
+											fill="none"
+											strokeDasharray={2 * Math.PI * 36}
+											animate={{
+												strokeDashoffset:
+													2 * Math.PI * 36 * (1 - progress / 100),
+											}}
+											strokeLinecap="round"
+										/>
+									</svg>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</motion.div>
 
-    return (
-        <>
-            <AuroraCard
-                onClick={() => {
-                    haptic.click();
-                    setIsOpen(true);
-                }}
-                className={cn(
-                    "relative w-full h-full overflow-hidden cursor-pointer select-none group @container",
-                    "bg-zinc-900/40 backdrop-blur-3xl",
-                    "ring-1 ring-white/10 ring-inset",
-                    "border border-white/5",
-                    "hover:bg-zinc-900/60 transition-all duration-300",
-                    "active:scale-[0.98]",
-                    className
-                )}
-            >
-                {/* --- Dashboard Card Content (Simplified) --- */}
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div className="w-[85%] h-[85%] rounded-full border border-white/5 opacity-50" />
-                    {entity.state !== "idle" && (
-                        <svg className="w-[85%] h-[85%] -rotate-90 drop-shadow-2xl">
-                            <circle
-                                cx="50%"
-                                cy="50%"
-                                r="48%"
-                                fill="none"
-                                stroke={activeRing}
-                                strokeWidth="2"
-                                strokeDasharray="100 100"
-                                pathLength={100}
-                                strokeDashoffset={100 - progress}
-                                strokeLinecap="round"
-                                style={{ filter: `drop-shadow(0 0 6px ${activeRing})` }}
-                            />
-                        </svg>
-                    )}
-                </div>
+			{/* --- INSPECTOR MODAL --- */}
+			<Dialog open={isOpen} onOpenChange={setIsOpen}>
+				<DialogContent className="max-w-[420px] p-0 bg-[#09090b] border border-white/10 rounded-[40px] shadow-2xl overflow-hidden">
+					<DialogHeader className="sr-only">
+						<DialogTitle>{titleOverride || "Timer"}</DialogTitle>
+					</DialogHeader>
 
-                <div className="relative z-10 flex flex-col items-center justify-center h-full w-full p-4">
-                    <div className="absolute top-4 left-4 hidden @[200px]:flex items-center gap-2">
-                        <div className={cn(
-                            "p-1.5 rounded-lg bg-white/5 ring-1 ring-white/10 backdrop-blur-md",
-                            entity.state === "active" ? "text-amber-400 bg-amber-500/10 ring-amber-500/20" : "text-zinc-400"
-                        )}>
-                            <Timer className="w-4 h-4" />
-                        </div>
-                        <span className="text-xs font-medium text-zinc-500 uppercase tracking-wider">
-                            {entity.attributes.friendly_name}
-                        </span>
-                    </div>
+					<AnimatePresence mode="wait">
+						{showSettings ? (
+							<motion.div
+								key="settings"
+								initial={{ opacity: 0, x: 20 }}
+								animate={{ opacity: 1, x: 0 }}
+								exit={{ opacity: 0, x: 20 }}
+								className="h-[500px] flex flex-col p-6 text-white"
+							>
+								<div
+									className="flex items-center gap-2 mb-6 text-zinc-400 hover:text-white cursor-pointer"
+									onClick={() => setShowSettings(false)}
+								>
+									<RotateCcw className="w-4 h-4" />
+									<span className="text-sm font-medium">Back</span>
+								</div>
+								<h2 className="text-2xl font-bold mb-6">Timer Settings</h2>
 
-                    <div className="flex flex-col items-center justify-center z-20">
-                        <span className={cn(
-                            "font-mono font-medium tracking-tighter tabular-nums transition-all duration-300",
-                            "text-3xl @[200px]:text-5xl",
-                            entity.state === "active" ? "text-white drop-shadow-[0_0_15px_rgba(245,158,11,0.5)]" : "text-zinc-500"
-                        )}>
-                            {entity.state === "idle" ? "00:00" : formatDuration(localRemaining)}
-                        </span>
-                        <span className={cn(
-                            "text-[10px] @[200px]:text-xs font-medium tracking-widest uppercase mt-1",
-                            entity.state === "active" ? "text-amber-400" : "text-zinc-600"
-                        )}>
-                            {entity.state === "idle" ? "READY" : entity.state}
-                        </span>
-                    </div>
-                </div>
-            </AuroraCard>
+								<div className="space-y-4">
+									<div className="flex items-center justify-between p-4 rounded-2xl bg-white/5 border border-white/5">
+										<div className="flex items-center gap-3">
+											<Bell className="w-5 h-5 text-zinc-400" />
+											<div className="flex flex-col">
+												<span className="text-sm font-medium">Sound</span>
+												<span className="text-xs text-zinc-500">
+													Play chime when done
+												</span>
+											</div>
+										</div>
+										{/* Mock Switch */}
+										<div className="w-10 h-6 bg-green-500 rounded-full relative">
+											<div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full" />
+										</div>
+									</div>
+								</div>
+							</motion.div>
+						) : (
+							<motion.div
+								key="main"
+								initial={{ opacity: 0, x: -20 }}
+								animate={{ opacity: 1, x: 0 }}
+								exit={{ opacity: 0, x: -20 }}
+								className="flex flex-col h-full text-zinc-100"
+							>
+								{/* Header Area with Dial */}
+								<div className="relative pt-10 pb-8 flex flex-col items-center border-b border-white/5 bg-white/[0.02]">
+									<button
+										onClick={() => setShowSettings(true)}
+										className="absolute top-6 right-6 p-2 rounded-full hover:bg-white/5 transition-colors text-zinc-500 hover:text-zinc-300"
+									>
+										<Settings className="w-5 h-5" />
+									</button>
 
-            {/* --- DETAILED DIALOG --- */}
-            <Dialog open={isOpen} onOpenChange={setIsOpen}>
-                <DialogContent className={cn(
-                    "bg-black/80 backdrop-blur-3xl border-white/10 p-0 overflow-hidden",
-                    "sm:max-w-[480px] sm:rounded-[32px] shadow-2xl shadow-black",
-                    "flex flex-col max-h-[85vh]"
-                )}>
-                    <div className="relative flex items-center justify-between p-6 border-b border-white/5 z-20">
-                        <DialogTitle className="text-xl font-semibold text-white tracking-tight flex items-center gap-3">
-                            <div className="p-2 rounded-xl bg-amber-500/20 text-amber-500">
-                                <Timer className="w-5 h-5" />
-                            </div>
-                            {entity.attributes.friendly_name}
-                        </DialogTitle>
-                        <Button variant="ghost" size="icon" className="rounded-full text-zinc-400 hover:text-white" onClick={() => setShowSettings(!showSettings)}>
-                            <Settings className="w-5 h-5" />
-                        </Button>
-                    </div>
+									{/* Main Time Display */}
+									<span
+										className={cn(
+											"text-6xl font-bold tracking-tighter tabular-nums mb-2",
+											entity.state === "active" || setupDuration > 0
+												? "text-white"
+												: "text-zinc-500",
+										)}
+									>
+										{entity.state === "idle"
+											? setupDuration > 0
+												? formatDuration(setupDuration)
+												: "00:00"
+											: formatDuration(localRemaining)}
+									</span>
+									<span className="text-xs font-bold uppercase tracking-widest text-zinc-500 mb-8">
+										{entity.state === "idle"
+											? setupDuration > 0
+												? "Set Duration"
+												: "Touch Dial to Set"
+											: entity.state}
+									</span>
 
-                    <AnimatePresence mode="wait">
-                        {showSettings ? (
-                            <motion.div
-                                key="settings"
-                                initial={{ opacity: 0, x: 50 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: -50 }}
-                                className="flex-1 p-6 space-y-6 overflow-y-auto"
-                            >
-                                {/* Settings Content... (Same as before) */}
-                                <div className="space-y-4">
-                                    <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Alerts</h3>
-                                    <div className="flex items-center justify-between p-4 rounded-2xl bg-zinc-900/50 border border-white/5">
-                                        <div className="flex items-center gap-3">
-                                            <Bell className="w-5 h-5 text-zinc-400" />
-                                            <div className="flex flex-col">
-                                                <span className="text-sm font-medium text-white">Notifications</span>
-                                                <span className="text-xs text-zinc-500">Send push on completion</span>
-                                            </div>
-                                        </div>
-                                        <Switch defaultChecked />
-                                    </div>
-                                </div>
-                                <Button className="w-full bg-white text-black hover:bg-zinc-200" onClick={() => setShowSettings(false)}>Done</Button>
-                            </motion.div>
-                        ) : (
-                            <motion.div
-                                key="main"
-                                initial={{ opacity: 0, x: -50 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: 50 }}
-                                className="flex-1 flex flex-col relative overflow-y-auto"
-                            >
-                                <div className="flex-1 flex flex-col items-center justify-center relative p-6 min-h-[400px]">
-                                    {/* INTERACTIVE DIAL */}
-                                    <div
-                                        ref={dialRef}
-                                        className={cn(
-                                            "relative w-56 h-56 flex items-center justify-center select-none touch-none",
-                                            entity.state === "idle" && "cursor-grab active:cursor-grabbing"
-                                        )}
-                                        onPointerDown={onPointerDown}
-                                        onPointerMove={onPointerMove}
-                                        onPointerUp={onPointerUp}
-                                        onPointerLeave={onPointerUp}
-                                    >
-                                        {/* Track */}
-                                        <div className="absolute inset-0 rounded-full border-[6px] border-zinc-800" />
+									{/* Interactive Dial */}
+									<div
+										ref={dialRef}
+										className={cn(
+											"relative w-64 h-64 flex items-center justify-center select-none touch-none rounded-full",
+											entity.state === "idle"
+												? "cursor-grab active:cursor-grabbing"
+												: "pointer-events-none",
+										)}
+										onPointerDown={onPointerDown}
+										onPointerMove={onPointerMove}
+										onPointerUp={onPointerUp}
+										onPointerLeave={onPointerUp}
+									>
+										{/* Background Track */}
+										<div className="absolute inset-0 rounded-full border-[12px] border-zinc-900 shadow-[inset_0_4px_10px_rgba(0,0,0,0.5)]" />
 
-                                        {/* Active Arc (SVG) */}
-                                        <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none">
-                                            <circle
-                                                cx="50%"
-                                                cy="50%"
-                                                r="calc(50% - 3px)"
-                                                fill="none"
-                                                stroke={activeRing}
-                                                strokeWidth="6"
-                                                strokeLinecap="round"
-                                                strokeDasharray="100 100"
-                                                pathLength={100}
-                                                strokeDashoffset={entity.state === 'idle' ? 100 - progress : 100 - progress}
-                                                className={cn(
-                                                    "transition-all ease-linear",
-                                                    entity.state !== 'idle' && "duration-1000",
-                                                    (entity.state === 'idle' && setupDuration === 0) ? "opacity-0" : "opacity-100"
-                                                )}
-                                                style={{ filter: `drop-shadow(0 0 15px ${activeRing})` }}
-                                            />
-                                        </svg>
+										{/* Ticks */}
+										{Array.from({ length: 60 }, (_, i) => i).map((secTick) => (
+											<div
+												key={`tick-${secTick}`}
+												className={cn(
+													"absolute top-0 left-1/2 -translate-x-1/2 w-0.5 origin-bottom",
+													secTick % 5 === 0
+														? "h-3 bg-white/20"
+														: "h-1.5 bg-white/5",
+												)}
+												style={{
+													height: "50%",
+													transform: `rotate(${secTick * 6}deg)`,
+												}}
+											>
+												<div
+													className={cn(
+														"w-full mt-2 rounded-full",
+														secTick % 5 === 0 ? "h-3" : "h-1.5",
+													)}
+												/>
+											</div>
+										))}
 
-                                        {/* Knob (Only in Idle/Setup Mode) */}
-                                        {entity.state === 'idle' && setupDuration > 0 && (
-                                            <div
-                                                className="absolute w-full h-full pointer-events-none"
-                                                style={{
-                                                    transform: `rotate(${(setupDuration / 3600000) * 360}deg)`
-                                                }}
-                                            >
-                                                <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-[2px] w-4 h-4 rounded-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.5)] ring-2 ring-zinc-900" />
-                                            </div>
-                                        )}
+										{/* Progress Arc */}
+										<svg className="absolute inset-0 w-full h-full -rotate-90">
+											<circle
+												cx="50%"
+												cy="50%"
+												r="calc(50% - 6px)"
+												fill="none"
+												stroke={activeColor}
+												strokeWidth="12"
+												strokeLinecap="round"
+												strokeDasharray="100 100"
+												pathLength={100}
+												strokeDashoffset={100 - progress}
+												className={cn(
+													"transition-all",
+													entity.state === "idle" && setupDuration === 0
+														? "opacity-0"
+														: "opacity-100",
+													entity.state !== "idle" &&
+														"duration-1000 ease-linear",
+												)}
+												style={{
+													filter: `drop-shadow(0 0 10px ${activeColor}60)`,
+												}}
+											/>
+										</svg>
 
-                                        {/* Digital Time */}
-                                        <div className="flex flex-col items-center z-10 pointer-events-none">
-                                            <span className={cn(
-                                                "text-6xl font-mono font-medium tracking-tighter tabular-nums",
-                                                (entity.state === "active" || setupDuration > 0) ? "text-white" : "text-zinc-500"
-                                            )}>
-                                                {entity.state === "idle"
-                                                    ? (setupDuration > 0 ? formatDuration(setupDuration) : "00:00")
-                                                    : formatDuration(localRemaining)
-                                                }
-                                            </span>
-                                            <span className="text-sm font-medium text-zinc-500 uppercase tracking-widest mt-2">
-                                                {entity.state === "idle" ? (setupDuration > 0 ? "SET" : "TOUCH TO SET") : entity.state}
-                                            </span>
-                                        </div>
-                                    </div>
+										{/* Knob for Setting */}
+										{entity.state === "idle" && setupDuration > 0 && (
+											<div
+												className="absolute w-full h-full pointer-events-none"
+												style={{
+													transform: `rotate(${(setupDuration / 3600000) * 360}deg)`,
+												}}
+											>
+												<div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-[2px] w-6 h-6 rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.5)] ring-4 ring-zinc-900" />
+											</div>
+										)}
+									</div>
+								</div>
 
-                                    {/* Controls */}
-                                    <div className="mt-8 flex items-center gap-6">
-                                        {entity.state === "idle" ? (
-                                            <Button
-                                                size="lg"
-                                                className="h-16 w-16 rounded-full bg-white text-black hover:bg-zinc-200 shadow-[0_0_30px_rgba(255,255,255,0.1)]"
-                                                onClick={() => handleStart(setupDuration || 600000)}
-                                            >
-                                                <Play className="w-8 h-8 fill-current ml-1" />
-                                            </Button>
-                                        ) : (
-                                            <>
-                                                <Button
-                                                    variant="outline"
-                                                    size="lg"
-                                                    className="h-14 w-14 rounded-full border-zinc-700 bg-transparent text-zinc-400 hover:text-white hover:border-zinc-500"
-                                                    onClick={() => service.cancel()}
-                                                >
-                                                    <Square className="w-5 h-5 fill-current" />
-                                                </Button>
+								{/* Controls Section */}
+								<div className="p-6 bg-black/20 flex-1 flex flex-col justify-end">
+									{entity.state === "idle" ? (
+										<div className="space-y-6">
+											{/* Presets */}
+											<div className="grid grid-cols-4 gap-3">
+												{PRESETS.map((p) => (
+													<button
+														key={p.id}
+														onClick={() => handleStart(p.duration)}
+														className="flex flex-col items-center gap-2 p-3 rounded-2xl bg-white/5 hover:bg-white/10 active:scale-95 transition-all border border-white/5"
+													>
+														<p.icon className="w-5 h-5 text-zinc-400" />
+														<span className="text-[10px] font-bold text-zinc-500 uppercase">
+															{p.label}
+														</span>
+													</button>
+												))}
+											</div>
 
-                                                <Button
-                                                    size="lg"
-                                                    className={cn(
-                                                        "h-20 w-20 rounded-full shadow-2xl transition-all",
-                                                        entity.state === "active"
-                                                            ? "bg-amber-500 hover:bg-amber-400 text-black shadow-amber-900/40"
-                                                            : "bg-green-500 hover:bg-green-400 text-black"
-                                                    )}
-                                                    onClick={() => entity.state === "active" ? service.pause() : service.start()}
-                                                >
-                                                    {entity.state === "active" ? (
-                                                        <Pause className="w-8 h-8 fill-current" />
-                                                    ) : (
-                                                        <Play className="w-8 h-8 fill-current ml-1" />
-                                                    )}
-                                                </Button>
+											{/* Start Button */}
+											<button
+												onClick={() => handleStart(setupDuration || 600000)}
+												className="w-full py-4 rounded-2xl bg-white text-black font-bold text-lg hover:bg-zinc-200 active:scale-95 transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(255,255,255,0.1)]"
+											>
+												<Play className="w-5 h-5 fill-current" />
+												Start{" "}
+												{setupDuration > 0 && formatDuration(setupDuration)}
+											</button>
+										</div>
+									) : (
+										<div className="flex items-center justify-between gap-4">
+											<button
+												onClick={() => {
+													service.cancel({ target: entityId });
+													haptic.medium();
+												}}
+												className="flex-1 py-4 rounded-2xl bg-zinc-800 text-zinc-400 font-medium hover:bg-zinc-700 hover:text-white transition-colors flex flex-col items-center gap-1"
+											>
+												<RotateCcw className="w-5 h-5" />
+												<span className="text-xs uppercase">Cancel</span>
+											</button>
 
-                                                <Button
-                                                    variant="outline"
-                                                    size="lg"
-                                                    className="h-14 w-14 rounded-full border-zinc-700 bg-transparent text-zinc-400 hover:text-white hover:border-zinc-500"
-                                                    onClick={() => handleStart(localRemaining + 60000)} // +1m
-                                                >
-                                                    <Plus className="w-6 h-6" />
-                                                </Button>
-                                            </>
-                                        )}
-                                    </div>
-                                </div>
-
-                                {/* Presets */}
-                                <div className="bg-zinc-900/50 border-t border-white/5 p-6 backdrop-blur-xl">
-                                    <div className="flex items-center justify-between mb-4">
-                                        <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Quick Presets</h4>
-                                        <History className="w-4 h-4 text-zinc-600" />
-                                    </div>
-
-                                    <div className="grid grid-cols-4 gap-3">
-                                        {PRESETS.map((preset) => (
-                                            <button
-                                                key={preset.id}
-                                                onClick={() => handleStart(preset.duration)}
-                                                className="flex flex-col items-center gap-2 p-3 rounded-2xl bg-white/5 hover:bg-white/10 active:bg-white/20 transition-all border border-white/5 group"
-                                            >
-                                                <div className="p-2 rounded-full bg-zinc-800 text-zinc-400 group-hover:text-white group-hover:bg-zinc-700 transition-colors">
-                                                    <preset.icon className="w-5 h-5" />
-                                                </div>
-                                                <span className="text-xs font-medium text-zinc-300">{formatLabel(preset.duration)}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
-                </DialogContent>
-            </Dialog>
-        </>
-    );
+											<button
+												onClick={() => {
+													if (entity.state === "active")
+														service.pause({ target: entityId });
+													else service.start({ target: entityId });
+													haptic.medium();
+												}}
+												className={cn(
+													"flex-[2] py-4 rounded-2xl font-bold text-lg text-black transition-transform active:scale-95 flex items-center justify-center gap-2 shadow-lg",
+													entity.state === "active"
+														? "bg-amber-500 hover:bg-amber-400 shadow-amber-900/20"
+														: "bg-green-500 hover:bg-green-400 shadow-green-900/20",
+												)}
+											>
+												{entity.state === "active" ? (
+													<>
+														{" "}
+														<Pause className="fill-black" /> Pause{" "}
+													</>
+												) : (
+													<>
+														{" "}
+														<Play className="fill-black" /> Resume{" "}
+													</>
+												)}
+											</button>
+										</div>
+									)}
+								</div>
+							</motion.div>
+						)}
+					</AnimatePresence>
+				</DialogContent>
+			</Dialog>
+		</>
+	);
 };

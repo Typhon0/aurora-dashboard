@@ -101,9 +101,9 @@ export function createMockEntities({
 			friendly_name: "Warm White",
 			brightness: 180,
 			supported_color_modes: ["color_temp"],
-			color_temp: 370,
-			min_mireds: 153,
-			max_mireds: 500,
+			color_temp_kelvin: 2700,
+			min_color_temp_kelvin: 2000,
+			max_color_temp_kelvin: 6500,
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -116,9 +116,9 @@ export function createMockEntities({
 			brightness: 200,
 			supported_color_modes: ["rgb", "color_temp"],
 			rgb_color: [100, 150, 255],
-			color_temp: 300,
-			min_mireds: 153,
-			max_mireds: 500,
+			color_temp_kelvin: 3300,
+			min_color_temp_kelvin: 2000,
+			max_color_temp_kelvin: 6500,
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -186,7 +186,8 @@ export function createMockEntities({
 			volume_level: 0.55,
 			media_duration: 236,
 			media_position: 90,
-			entity_picture: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=400",
+			entity_picture:
+				"https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=400",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -216,7 +217,8 @@ export function createMockEntities({
 			media_content_type: "tvshow",
 			app_name: "Netflix",
 			volume_level: 0.45,
-			entity_picture: "https://images.unsplash.com/photo-1522869635100-9f4c5e86aa37?w=400",
+			entity_picture:
+				"https://images.unsplash.com/photo-1522869635100-9f4c5e86aa37?w=400",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -229,8 +231,9 @@ export function createMockEntities({
 			media_title: "Inception",
 			media_content_type: "movie",
 			app_name: "Disney+",
-			volume_level: 0.60,
-			entity_picture: "https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=400",
+			volume_level: 0.6,
+			entity_picture:
+				"https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=400",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -240,7 +243,7 @@ export function createMockEntities({
 		state: "idle",
 		attributes: {
 			friendly_name: "Kitchen Display",
-			volume_level: 0.30,
+			volume_level: 0.3,
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -401,7 +404,11 @@ export function createMockEntities({
 	add({
 		entity_id: "alarm_control_panel.demo_home_alarm",
 		state: "disarmed",
-		attributes: { friendly_name: "Home Alarm", code_format: "number", supported_features: 3 },
+		attributes: {
+			friendly_name: "Home Alarm",
+			code_format: "number",
+			supported_features: 3,
+		},
 		last_changed: ts,
 		last_updated: ts,
 	});
@@ -444,7 +451,9 @@ export function createMockEntities({
 		state: "idle",
 		attributes: {
 			friendly_name: "Entry Feed",
-			entity_picture: "https://images.unsplash.com/photo-1557683316-973673baf926?q=80&w=400&auto=format&fit=crop"
+			access_token: "demo_entry_token",
+			entity_picture:
+				"https://images.unsplash.com/photo-1557683316-973673baf926?q=80&w=400&auto=format&fit=crop",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -454,14 +463,22 @@ export function createMockEntities({
 	add({
 		entity_id: "cover.demo_living_blinds",
 		state: "open",
-		attributes: { friendly_name: "Living Blinds", current_position: 100, device_class: "blind" },
+		attributes: {
+			friendly_name: "Living Blinds",
+			current_position: 100,
+			device_class: "blind",
+		},
 		last_changed: ts,
 		last_updated: ts,
 	});
 	add({
 		entity_id: "cover.demo_bedroom_curtains",
 		state: "closed",
-		attributes: { friendly_name: "Bedroom Curtains", current_position: 0, device_class: "curtain" },
+		attributes: {
+			friendly_name: "Bedroom Curtains",
+			current_position: 0,
+			device_class: "curtain",
+		},
 		last_changed: ts,
 		last_updated: ts,
 	});
@@ -470,14 +487,22 @@ export function createMockEntities({
 	add({
 		entity_id: "sensor.demo_power_draw",
 		state: "2450",
-		attributes: { friendly_name: "Power Draw", unit_of_measurement: "W", device_class: "power" },
+		attributes: {
+			friendly_name: "Power Draw",
+			unit_of_measurement: "W",
+			device_class: "power",
+		},
 		last_changed: ts,
 		last_updated: ts,
 	});
 	add({
 		entity_id: "sensor.demo_water_pressure",
 		state: "3.2",
-		attributes: { friendly_name: "Water Pressure", unit_of_measurement: "bar", device_class: "pressure" },
+		attributes: {
+			friendly_name: "Water Pressure",
+			unit_of_measurement: "bar",
+			device_class: "pressure",
+		},
 		last_changed: ts,
 		last_updated: ts,
 	});
@@ -486,7 +511,13 @@ export function createMockEntities({
 	add({
 		entity_id: "number.demo_temperature_threshold",
 		state: "21.5",
-		attributes: { friendly_name: "Temperature Threshold", min: 15, max: 30, step: 0.5, unit_of_measurement: "°C" },
+		attributes: {
+			friendly_name: "Temperature Threshold",
+			min: 15,
+			max: 30,
+			step: 0.5,
+			unit_of_measurement: "°C",
+		},
 		last_changed: ts,
 		last_updated: ts,
 	});
@@ -495,14 +526,20 @@ export function createMockEntities({
 	add({
 		entity_id: "select.demo_av_source",
 		state: "Apple TV",
-		attributes: { friendly_name: "AV Source", options: ["TV", "Apple TV", "PlayStation", "Sonos"] },
+		attributes: {
+			friendly_name: "AV Source",
+			options: ["TV", "Apple TV", "PlayStation", "Sonos"],
+		},
 		last_changed: ts,
 		last_updated: ts,
 	});
 	add({
 		entity_id: "select.demo_operation_mode",
 		state: "Comfort",
-		attributes: { friendly_name: "House Mode", options: ["Home", "Away", "Night", "Comfort", "Eco"] },
+		attributes: {
+			friendly_name: "House Mode",
+			options: ["Home", "Away", "Night", "Comfort", "Eco"],
+		},
 		last_changed: ts,
 		last_updated: ts,
 	});
@@ -511,7 +548,11 @@ export function createMockEntities({
 	add({
 		entity_id: "timer.demo_kitchen_timer",
 		state: "active",
-		attributes: { friendly_name: "Kitchen Timer", duration: "00:15:00", remaining: "00:08:30" },
+		attributes: {
+			friendly_name: "Kitchen Timer",
+			duration: "00:15:00",
+			remaining: "00:08:30",
+		},
 		last_changed: ts,
 		last_updated: ts,
 	});
@@ -529,7 +570,11 @@ export function createMockEntities({
 	add({
 		entity_id: "vacuum.demo_roborock",
 		state: "docked",
-		attributes: { friendly_name: "Roborock S7", battery_level: 100, fan_speed: "Standard" },
+		attributes: {
+			friendly_name: "Roborock S7",
+			battery_level: 100,
+			fan_speed: "Standard",
+		},
 		last_changed: ts,
 		last_updated: ts,
 	});
@@ -541,6 +586,9 @@ export function createMockEntities({
 			temperature: 24,
 			humidity: 45,
 			wind_speed: 8,
+			pressure: 1016,
+			visibility: 12,
+			supported_features: 7,
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -553,6 +601,9 @@ export function createMockEntities({
 			temperature: 19,
 			humidity: 60,
 			wind_speed: 12,
+			pressure: 1011,
+			visibility: 9,
+			supported_features: 7,
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -589,7 +640,7 @@ export function createMockEntities({
 		attributes: {
 			friendly_name: "Humidity",
 			unit_of_measurement: "%",
-			device_class: "humidity"
+			device_class: "humidity",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -600,7 +651,7 @@ export function createMockEntities({
 		attributes: {
 			friendly_name: "Device Battery",
 			unit_of_measurement: "%",
-			device_class: "battery"
+			device_class: "battery",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -611,7 +662,7 @@ export function createMockEntities({
 		attributes: {
 			friendly_name: "Light Level",
 			unit_of_measurement: "lx",
-			device_class: "illuminance"
+			device_class: "illuminance",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -621,7 +672,7 @@ export function createMockEntities({
 		state: "650",
 		attributes: {
 			friendly_name: "CO₂ Level",
-			unit_of_measurement: "ppm"
+			unit_of_measurement: "ppm",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -632,7 +683,7 @@ export function createMockEntities({
 		attributes: {
 			friendly_name: "Air Quality",
 			unit_of_measurement: "AQI",
-			device_class: "aqi"
+			device_class: "aqi",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -643,7 +694,7 @@ export function createMockEntities({
 		attributes: {
 			friendly_name: "Power Consumption",
 			unit_of_measurement: "W",
-			device_class: "power"
+			device_class: "power",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -694,7 +745,7 @@ export function createMockEntities({
 			max: 30,
 			step: 0.5,
 			unit_of_measurement: "°C",
-			device_class: "temperature"
+			device_class: "temperature",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -708,7 +759,7 @@ export function createMockEntities({
 			max: 80,
 			step: 1,
 			unit_of_measurement: "%",
-			device_class: "humidity"
+			device_class: "humidity",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -722,7 +773,7 @@ export function createMockEntities({
 			max: 5000,
 			step: 100,
 			unit_of_measurement: "W",
-			device_class: "power"
+			device_class: "power",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -736,7 +787,7 @@ export function createMockEntities({
 			max: 1050,
 			step: 1,
 			unit_of_measurement: "hPa",
-			device_class: "pressure"
+			device_class: "pressure",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -757,7 +808,7 @@ export function createMockEntities({
 		attributes: {
 			friendly_name: "TV Source",
 			options: ["HDMI 1", "HDMI 2", "Netflix", "YouTube", "Spotify", "AirPlay"],
-			icon: "mdi:television"
+			icon: "mdi:television",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -769,7 +820,7 @@ export function createMockEntities({
 		attributes: {
 			friendly_name: "AC Preset",
 			options: ["Eco", "Standard", "Boost", "Sleep", "Away"],
-			icon: "mdi:fan"
+			icon: "mdi:fan",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -781,11 +832,21 @@ export function createMockEntities({
 		attributes: {
 			friendly_name: "Radio Station",
 			options: [
-				"Top 40", "Jazz Classics", "Classic Rock", "BBC News",
-				"Lo-Fi Beats", "Pop Hits", "Country Roads", "Hip Hop",
-				"Blues", "Tech Talk", "Sports Radio", "NPR", "Classical"
+				"Top 40",
+				"Jazz Classics",
+				"Classic Rock",
+				"BBC News",
+				"Lo-Fi Beats",
+				"Pop Hits",
+				"Country Roads",
+				"Hip Hop",
+				"Blues",
+				"Tech Talk",
+				"Sports Radio",
+				"NPR",
+				"Classical",
 			],
-			icon: "mdi:radio"
+			icon: "mdi:radio",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -816,7 +877,7 @@ export function createMockEntities({
 			duration: "00:05:00",
 			remaining: "00:02:30", // Used when paused
 			finishes_at: new Date(Date.now() + 150000).toISOString(), // 2m 30s from now
-			icon: "mdi:timer-outline"
+			icon: "mdi:timer-outline",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -895,7 +956,62 @@ export function createMockEntities({
 		state: "idle",
 		attributes: {
 			friendly_name: "Front Door Camera",
-			entity_picture: "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400",
+			access_token: "demo_front_token",
+			entity_picture:
+				"https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400",
+		},
+		last_changed: ts,
+		last_updated: ts,
+	});
+
+	// Vehicle demo entities paired with lock.demo_car
+	add({
+		entity_id: "sensor.demo_car_soc",
+		state: "78",
+		attributes: {
+			friendly_name: "EQS 580 Battery",
+			unit_of_measurement: "%",
+			device_class: "battery",
+		},
+		last_changed: ts,
+		last_updated: ts,
+	});
+	add({
+		entity_id: "sensor.demo_car_range",
+		state: "420",
+		attributes: {
+			friendly_name: "EQS 580 Range",
+			unit_of_measurement: "km",
+			device_class: "distance",
+		},
+		last_changed: ts,
+		last_updated: ts,
+	});
+	add({
+		entity_id: "sensor.demo_car_odometer",
+		state: "12543",
+		attributes: {
+			friendly_name: "EQS 580 Odometer",
+			unit_of_measurement: "km",
+		},
+		last_changed: ts,
+		last_updated: ts,
+	});
+	add({
+		entity_id: "binary_sensor.demo_car_charging",
+		state: "off",
+		attributes: {
+			friendly_name: "EQS 580 Charging",
+			device_class: "battery_charging",
+		},
+		last_changed: ts,
+		last_updated: ts,
+	});
+	add({
+		entity_id: "switch.demo_car_climate",
+		state: "off",
+		attributes: {
+			friendly_name: "EQS 580 Preconditioning",
 		},
 		last_changed: ts,
 		last_updated: ts,
@@ -920,7 +1036,8 @@ export function createMockEntities({
 		state: "idle",
 		attributes: {
 			friendly_name: "Family Photo",
-			entity_picture: "https://images.unsplash.com/photo-1511895426328-dc8714191300?w=400",
+			entity_picture:
+				"https://images.unsplash.com/photo-1511895426328-dc8714191300?w=400",
 		},
 		last_changed: ts,
 		last_updated: ts,

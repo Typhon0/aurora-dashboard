@@ -1,466 +1,579 @@
-import React, { useState, useRef, useEffect } from "react";
-import { useEntity, type EntityName } from "@hakit/core";
-import { AuroraCard } from "./base/AuroraCard";
+import { type EntityName, useEntity, useService, useStore } from "@hakit/core";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "../ui/dialog";
-import {
-  Car,
-  Lock,
-  Unlock,
-  Zap,
-  Thermometer,
-  Wind,
-  MapPin,
-  Gauge,
-  AlertTriangle,
-  Fan,
-  ChevronRight,
-  Battery,
-  BatteryCharging,
-  Maximize2
+	BatteryCharging,
+	Car,
+	Fan,
+	Gauge,
+	Lock,
+	Unlock,
+	Zap,
 } from "lucide-react";
+import { motion } from "motion/react";
+import type React from "react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { cn } from "../../lib/utils";
-import { motion, AnimatePresence, useMotionValue, useTransform, useSpring } from "motion/react";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "../ui/dialog";
 import { Switch } from "../ui/switch";
-import { Slider } from "../ui/slider";
-import { format } from "date-fns";
-
-// --- Types based on Mercedes Integration ---
-interface CarAttributes {
-    doorLockStatusOverall?: number; // 0: unlocked, 1: internal locked, 2: external locked
-    doorStatusOverall?: boolean;
-    tankLevelPercent?: number;
-    rangeLiquid?: number;
-    soc?: number; // Electric %
-    maxrange?: number;
-    rangeElectric?: number;
-    chargingstatus?: number; // 0=not, 1=charging?
-    tirepressureFrontLeft?: number;
-    tirepressureFrontRight?: number;
-    tirepressureRearLeft?: number;
-    tirepressureRearRight?: number;
-    windowstatusfrontleft?: number;
-    windowstatusfrontright?: number;
-    odometer?: number;
-    lock?: string; // "locked", "unlocked"
-    precondActive?: boolean;
-}
+import { AuroraCard } from "./base/AuroraCard";
 
 interface AuroraCarCardProps {
-  entityId: EntityName; // Main entity (likely the lock or soc sensor)
-  className?: string;
-  carImage?: string; // Optional custom image
-  carName?: string;
+	entityId: EntityName;
+	relatedEntityIds?: EntityName[];
+	className?: string;
+	carImage?: string;
+	carName?: string;
 }
 
-// --- Haptics ---
 const hapticLight = () => {
-  if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(10);
+	if (typeof navigator !== "undefined" && navigator.vibrate)
+		navigator.vibrate(10);
 };
 const hapticSuccess = () => {
-  if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate([10, 30, 10]);
+	if (typeof navigator !== "undefined" && navigator.vibrate)
+		navigator.vibrate([10, 30, 10]);
 };
 const hapticHeavy = () => {
-    if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(50);
-}
+	if (typeof navigator !== "undefined" && navigator.vibrate)
+		navigator.vibrate(50);
+};
 
-// --- Components ---
+const TireWidget = ({
+	fl,
+	fr,
+	rl,
+	rr,
+}: {
+	fl?: number;
+	fr?: number;
+	rl?: number;
+	rr?: number;
+}) => {
+	const getStatusColor = (pressure?: number) => {
+		if (pressure === undefined) return "text-zinc-500";
+		if (pressure < 200) return "text-red-500";
+		if (pressure > 300) return "text-orange-500";
+		return "text-emerald-500";
+	};
 
-// Tire Pressure Widget
-const TireWidget = ({ fl, fr, rl, rr }: { fl: number, fr: number, rl: number, rr: number }) => {
-    const getStatusColor = (pressure: number) => {
-        if (pressure < 200) return "text-red-500"; // Low
-        if (pressure > 300) return "text-orange-500"; // High
-        return "text-emerald-500"; // OK (assuming kPa)
-    };
+	const fmt = (val?: number) => (val !== undefined ? `${val}` : "--");
 
-    return (
-        <div className="relative w-32 h-48 mx-auto">
-            {/* Car Outline (Abstract) */}
-            <div className="absolute inset-0 border-2 border-white/10 rounded-[2rem] opacity-50" />
-            
-            {/* Tires */}
-            <div className="absolute top-4 left-0 -translate-x-1/2 bg-black/50 backdrop-blur px-2 py-1 rounded-lg border border-white/10">
-                <span className={cn("text-xs font-bold", getStatusColor(fl))}>{fl}</span>
-            </div>
-            <div className="absolute top-4 right-0 translate-x-1/2 bg-black/50 backdrop-blur px-2 py-1 rounded-lg border border-white/10">
-                <span className={cn("text-xs font-bold", getStatusColor(fr))}>{fr}</span>
-            </div>
-            <div className="absolute bottom-8 left-0 -translate-x-1/2 bg-black/50 backdrop-blur px-2 py-1 rounded-lg border border-white/10">
-                <span className={cn("text-xs font-bold", getStatusColor(rl))}>{rl}</span>
-            </div>
-            <div className="absolute bottom-8 right-0 translate-x-1/2 bg-black/50 backdrop-blur px-2 py-1 rounded-lg border border-white/10">
-                <span className={cn("text-xs font-bold", getStatusColor(rr))}>{rr}</span>
-            </div>
-        </div>
-    );
+	return (
+		<div className="relative w-32 h-48 mx-auto">
+			<div className="absolute inset-0 border-2 border-white/10 rounded-[2rem] opacity-50" />
+			<div className="absolute top-4 left-0 -translate-x-1/2 bg-zinc-900/90 px-2 py-1 rounded-lg border border-white/10">
+				<span className={cn("text-xs font-bold", getStatusColor(fl))}>
+					{fmt(fl)}
+				</span>
+			</div>
+			<div className="absolute top-4 right-0 translate-x-1/2 bg-zinc-900/90 px-2 py-1 rounded-lg border border-white/10">
+				<span className={cn("text-xs font-bold", getStatusColor(fr))}>
+					{fmt(fr)}
+				</span>
+			</div>
+			<div className="absolute bottom-8 left-0 -translate-x-1/2 bg-zinc-900/90 px-2 py-1 rounded-lg border border-white/10">
+				<span className={cn("text-xs font-bold", getStatusColor(rl))}>
+					{fmt(rl)}
+				</span>
+			</div>
+			<div className="absolute bottom-8 right-0 translate-x-1/2 bg-zinc-900/90 px-2 py-1 rounded-lg border border-white/10">
+				<span className={cn("text-xs font-bold", getStatusColor(rr))}>
+					{fmt(rr)}
+				</span>
+			</div>
+		</div>
+	);
+};
+
+const toNum = (v: unknown): number | undefined => {
+	if (typeof v === "number" && Number.isFinite(v)) return v;
+	if (typeof v === "string" && v.trim() !== "") {
+		const n = Number(v);
+		return Number.isFinite(n) ? n : undefined;
+	}
+	return undefined;
 };
 
 export const AuroraCarCard: React.FC<AuroraCarCardProps> = ({
-  entityId,
-  className,
-  carImage = "https://images.unsplash.com/photo-1617788138017-80ad40651399?q=80&w=1000&auto=format&fit=crop", // Placeholder Mercedes-ish
-  carName = "EQS 580"
+	entityId,
+	relatedEntityIds,
+	className,
+	carImage = "https://images.unsplash.com/photo-1617788138017-80ad40651399?q=80&w=1000&auto=format&fit=crop",
+	carName,
 }) => {
-  // In a real scenario, we would fetch multiple entities. 
-  // For this component, we'll mock the data structure based on the Mercedes integration description
-  // assuming the `entityId` passed is the main 'lock' or 'sensor' entry point, 
-  // or we just use it to get the hass object if needed.
-  
-  // Mock Data State (simulating the Mercedes attributes)
-  const [carData, setCarData] = useState<CarAttributes>({
-      lock: "locked",
-      doorLockStatusOverall: 2, // Locked
-      rangeElectric: 420, // km
-      soc: 78, // %
-      chargingstatus: 0,
-      tirepressureFrontLeft: 240,
-      tirepressureFrontRight: 242,
-      tirepressureRearLeft: 238,
-      tirepressureRearRight: 239,
-      windowstatusfrontleft: 2, // Closed? Assuming 2 is closed based on context
-      odometer: 12543,
-      precondActive: false
-  });
+	const primaryEntity = useEntity(entityId, { returnNullIfNotFound: true });
+	const lockService = useService("lock");
+	const switchService = useService("switch");
+	const climateService = useService("climate");
 
-  const [open, setOpen] = useState(false);
-  const [isPressed, setIsPressed] = useState(false);
-  const [activeTab, setActiveTab] = useState<"controls" | "charging" | "climate">("controls");
-  
-  // Interactive States
-  const [targetTemp, setTargetTemp] = useState(21);
-  const [chargeLimit, setChargeLimit] = useState(80);
+	const [open, setOpen] = useState(false);
+	const [isPressed, setIsPressed] = useState(false);
+	const [activeTab, setActiveTab] = useState<
+		"controls" | "charging" | "climate"
+	>("controls");
 
-  // Animations
-  const carX = useSpring(1000, { stiffness: 100, damping: 20 });
-  const carOpacity = useTransform(carX, [1000, 0], [0, 1]);
+	// Resolve companion entity IDs from explicit links or shared vehicle name stem (e.g. "demo_car")
+	const entityStem =
+		entityId.split(".")[1]?.split("_").slice(0, 2).join("_") ?? "";
+	const relatedKey = relatedEntityIds?.join(",") ?? "";
 
-  useEffect(() => {
-      if (open) {
-          // Delay slightly for the modal to open, then slide car in
-          setTimeout(() => carX.set(0), 200);
-      } else {
-          carX.set(500);
-      }
-  }, [open, carX]);
+	const companionSignature = useStore((s) => {
+		const entities = s.entities;
+		if (!entities) return "[]";
+		const candidates = relatedKey
+			? relatedKey.split(",")
+			: entityStem
+				? Object.keys(entities).filter(
+						(id) => id !== entityId && id.includes(entityStem),
+					)
+				: [];
+		return JSON.stringify(
+			candidates.map((id) => [id, String(entities[id]?.state ?? "")] as const),
+		);
+	});
 
-  // --- Handlers ---
+	const vehicle = useMemo(() => {
+		const companionEntries = JSON.parse(companionSignature) as [
+			string,
+			string,
+		][];
+		const companionStates = new Map<string, string>(companionEntries);
+		const allIds = [entityId, ...companionEntries.map(([id]) => id)];
 
-  const toggleLock = () => {
-      const newStatus = carData.lock === "locked" ? "unlocked" : "locked";
-      setCarData(prev => ({ ...prev, lock: newStatus }));
-      hapticHeavy();
-  };
+		const primaryAttrs = (primaryEntity?.attributes ?? {}) as Record<
+			string,
+			unknown
+		>;
 
-  const toggleClimate = () => {
-      setCarData(prev => ({ ...prev, precondActive: !prev.precondActive }));
-      hapticSuccess();
-  };
+		const findByKeyword = (keywords: string[], domains?: string[]) =>
+			allIds.find((id) => {
+				const domain = id.split(".")[0];
+				if (domains && !domains.includes(domain)) return false;
+				const lower = id.toLowerCase();
+				return keywords.some((kw) => lower.includes(kw));
+			});
 
-  // --- Render ---
-  return (
-    <>
-      {/* --- TILE --- */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className={cn("relative h-full col-span-2", className)}
-        onMouseDown={() => setIsPressed(true)}
-        onMouseUp={() => setIsPressed(false)}
-        onMouseLeave={() => setIsPressed(false)}
-        onClick={() => {
-            if (!isPressed) {
-                setOpen(true);
-                hapticLight();
-            }
-        }}
-      >
-        <AuroraCard
-            className={cn(
-                "relative flex flex-col justify-between p-5 cursor-pointer overflow-hidden group select-none touch-none",
-                "min-h-[180px] rounded-[24px]",
-                "bg-zinc-900/40 backdrop-blur-3xl",
-                "ring-1 ring-white/10 ring-inset border border-white/5",
-                "shadow-xl shadow-black/20",
-                isPressed ? "scale-[0.98]" : "hover:bg-zinc-900/50 active:scale-[0.98]",
-                "transition-all duration-200"
-            )}
-        >
-             {/* Header */}
-             <div className="flex justify-between items-start z-10">
-                 <div>
-                     <h3 className="text-lg font-bold text-white">{carName}</h3>
-                     <div className="flex items-center gap-1 text-xs text-zinc-400 mt-0.5">
-                         {carData.lock === "locked" ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3 text-red-400" />}
-                         <span>{carData.lock === "locked" ? "Locked" : "Unlocked"}</span>
-                         {carData.chargingstatus === 1 && <span className="text-emerald-400">• Charging</span>}
-                     </div>
-                 </div>
-                 {/* Battery Ring */}
-                 <div className="relative w-10 h-10 flex items-center justify-center">
-                      <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
-                          <path className="text-white/10" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" strokeWidth="3" />
-                          <path 
-                            className={cn("transition-all duration-1000", carData.soc! > 20 ? "text-emerald-500" : "text-red-500")} 
-                            strokeDasharray={`${carData.soc}, 100`} 
-                            d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" 
-                            fill="none" 
-                            stroke="currentColor" 
-                            strokeWidth="3" 
-                          />
-                      </svg>
-                      <span className="absolute text-[10px] font-bold text-white">{carData.soc}%</span>
-                 </div>
-             </div>
+		const lockId = findByKeyword(["lock", "car"], ["lock"]);
+		const lockState = lockId
+			? (companionStates.get(lockId) ?? "")
+			: typeof primaryAttrs.lock === "string"
+				? primaryAttrs.lock
+				: primaryAttrs.doorLockStatusOverall === 2
+					? "locked"
+					: "unknown";
 
-             {/* Car Image (Tile View) */}
-             <div className="absolute right-[-20px] bottom-[-20px] w-48 h-32 opacity-50 grayscale group-hover:grayscale-0 group-hover:opacity-100 transition-all duration-500">
-                 <img src={carImage} className="w-full h-full object-cover mask-image-gradient" style={{ maskImage: 'linear-gradient(to top, black 50%, transparent 100%)' }} />
-             </div>
+		const socId = findByKeyword(["soc", "battery"], ["sensor"]);
+		const soc =
+			(socId ? toNum(companionStates.get(socId)) : undefined) ??
+			toNum(primaryAttrs.soc ?? primaryAttrs.battery_level);
 
-             {/* Bottom Stats */}
-             <div className="relative z-10 flex gap-4">
-                 <div className="flex flex-col">
-                     <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">Range</span>
-                     <span className="text-xl font-light text-white">{carData.rangeElectric} <span className="text-sm text-zinc-500">km</span></span>
-                 </div>
-             </div>
-        </AuroraCard>
-      </motion.div>
+		const rangeId = findByKeyword(["range"], ["sensor"]);
+		const range =
+			(rangeId ? toNum(companionStates.get(rangeId)) : undefined) ??
+			toNum(primaryAttrs.rangeElectric ?? primaryAttrs.range);
 
-      {/* --- INSPECTOR DIALOG --- */}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="bg-zinc-900/95 backdrop-blur-3xl ring-1 ring-white/10 ring-inset border border-white/5 shadow-2xl sm:max-w-[800px] sm:rounded-[32px] p-0 overflow-hidden gap-0 max-h-[90vh] flex flex-col">
-           <DialogHeader className="sr-only">
-            <DialogTitle>{carName} Control</DialogTitle>
-            <DialogDescription>Vehicle Status and Settings</DialogDescription>
-          </DialogHeader>
+		const odometerId = findByKeyword(["odometer", "mileage"], ["sensor"]);
+		const odometer =
+			(odometerId ? toNum(companionStates.get(odometerId)) : undefined) ??
+			toNum(primaryAttrs.odometer);
 
-          {/* HERO SECTION (Car Animation) */}
-          <div className="relative h-[300px] w-full bg-gradient-to-b from-zinc-800/50 to-zinc-950 border-b border-white/5 overflow-hidden">
-              {/* Background Elements */}
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-zinc-700/20 via-zinc-900/50 to-zinc-950" />
-              
-              {/* The 3D Car Sliding In */}
-              <motion.div 
-                style={{ x: carX, opacity: carOpacity }}
-                className="absolute inset-0 flex items-center justify-center z-10"
-              >
-                  <img 
-                    src={carImage} 
-                    className="w-[90%] h-auto object-contain drop-shadow-[0_20px_50px_rgba(0,0,0,0.8)]" 
-                    alt="Car 3D"
-                  />
-                  {/* Reflective shine effect */}
-                  <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-transparent opacity-0 animate-shine pointer-events-none" />
-              </motion.div>
+		const chargingId = findByKeyword(
+			["charg"],
+			["binary_sensor", "sensor", "switch"],
+		);
+		const isCharging = chargingId
+			? ["on", "charging", "1", "true"].includes(
+					(companionStates.get(chargingId) ?? "").toLowerCase(),
+				)
+			: primaryAttrs.chargingstatus === 1;
 
-              {/* Floating Status Pills */}
-              <div className="absolute top-6 left-6 flex gap-2 z-20">
-                  <div className={cn(
-                      "px-3 py-1.5 rounded-full backdrop-blur-md border flex items-center gap-2 transition-colors",
-                      carData.lock === "locked" ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" : "bg-red-500/10 border-red-500/20 text-red-400"
-                  )}>
-                      {carData.lock === "locked" ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                      <span className="text-xs font-bold uppercase tracking-wider">{carData.lock}</span>
-                  </div>
-                  {carData.precondActive && (
-                      <div className="px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 backdrop-blur-md flex items-center gap-2">
-                          <Fan className="w-3 h-3 animate-spin" />
-                          <span className="text-xs font-bold uppercase tracking-wider">AC ON</span>
-                      </div>
-                  )}
-              </div>
+		const climateId = findByKeyword(
+			["climate", "precond", "hvac", "ac"],
+			["climate", "switch"],
+		);
+		const precondActive = climateId
+			? ["on", "heat", "cool", "auto"].includes(
+					(companionStates.get(climateId) ?? "").toLowerCase(),
+				)
+			: Boolean(primaryAttrs.precondActive);
 
-              {/* Tab Switcher Floating at Bottom */}
-              <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex bg-black/40 backdrop-blur-xl p-1 rounded-full border border-white/10 z-30">
-                  {[
-                      { id: "controls", icon: Car, label: "Controls" },
-                      { id: "charging", icon: Zap, label: "Charge" },
-                      { id: "climate", icon: Thermometer, label: "Climate" }
-                  ].map((tab) => (
-                      <button
-                        key={tab.id}
-                        onClick={() => { setActiveTab(tab.id as any); hapticLight(); }}
-                        className={cn(
-                            "px-4 py-2 rounded-full flex items-center gap-2 text-xs font-medium transition-all",
-                            activeTab === tab.id ? "bg-white text-black shadow-lg" : "text-zinc-400 hover:text-white hover:bg-white/10"
-                        )}
-                      >
-                          <tab.icon className="w-3 h-3" />
-                          {tab.label}
-                      </button>
-                  ))}
-              </div>
-          </div>
+		const fl = toNum(primaryAttrs.tirepressureFrontLeft);
+		const fr = toNum(primaryAttrs.tirepressureFrontRight);
+		const rl = toNum(primaryAttrs.tirepressureRearLeft);
+		const rr = toNum(primaryAttrs.tirepressureRearRight);
+		const hasTireData =
+			fl !== undefined ||
+			fr !== undefined ||
+			rl !== undefined ||
+			rr !== undefined;
 
-          {/* CONTROL PANELS (Tabs) */}
-          <div className="flex-1 bg-zinc-950/50 p-6 overflow-y-auto min-h-[300px]">
-              <AnimatePresence mode="wait">
-                  {/* --- CONTROLS TAB --- */}
-                  {activeTab === "controls" && (
-                      <motion.div 
-                        key="controls"
-                        initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
-                        className="grid grid-cols-2 md:grid-cols-3 gap-4"
-                      >
-                          {/* Big Lock Button */}
-                          <button 
-                            onClick={toggleLock}
-                            className="col-span-2 md:col-span-1 h-32 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/5 flex flex-col items-center justify-center gap-3 group transition-colors"
-                          >
-                              <div className={cn(
-                                  "w-12 h-12 rounded-full flex items-center justify-center transition-all shadow-[0_0_20px_rgba(0,0,0,0.5)]",
-                                  carData.lock === "locked" ? "bg-emerald-500 text-white" : "bg-red-500 text-white"
-                              )}>
-                                  {carData.lock === "locked" ? <Lock className="w-6 h-6" /> : <Unlock className="w-6 h-6" />}
-                              </div>
-                              <span className="text-sm font-medium text-zinc-300 group-hover:text-white">
-                                  {carData.lock === "locked" ? "Tap to Unlock" : "Tap to Lock"}
-                              </span>
-                          </button>
+		return {
+			displayName:
+				carName ||
+				(primaryAttrs.friendly_name as string | undefined) ||
+				"Vehicle",
+			lockId,
+			isLocked: lockState === "locked",
+			lockLabel: lockState,
+			soc,
+			range,
+			odometer,
+			isCharging,
+			climateId,
+			precondActive,
+			hasTireData,
+			fl,
+			fr,
+			rl,
+			rr,
+		};
+	}, [entityId, carName, primaryEntity, companionSignature]);
 
-                          {/* Windows */}
-                          <div className="col-span-1 p-4 rounded-2xl bg-white/5 border border-white/5 flex flex-col justify-between">
-                               <div className="flex items-center gap-2 text-zinc-400">
-                                   <Maximize2 className="w-4 h-4" />
-                                   <span className="text-xs font-bold uppercase">Windows</span>
-                               </div>
-                               <div className="flex items-center justify-between mt-2">
-                                   <span className="text-lg font-medium text-white">Closed</span>
-                                   <button className="px-3 py-1 rounded-full bg-white/10 text-xs hover:bg-white/20 transition-colors">Vent</button>
-                               </div>
-                          </div>
+	const toggleLock = async () => {
+		if (!vehicle.lockId) {
+			toast.info("No lock entity linked for this vehicle");
+			return;
+		}
+		hapticHeavy();
+		try {
+			if (vehicle.isLocked) {
+				await lockService.unlock({ target: vehicle.lockId as EntityName });
+			} else {
+				await lockService.lock({ target: vehicle.lockId as EntityName });
+			}
+			hapticSuccess();
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Failed to toggle lock");
+		}
+	};
 
-                           {/* Sunroof */}
-                           <div className="col-span-1 p-4 rounded-2xl bg-white/5 border border-white/5 flex flex-col justify-between">
-                               <div className="flex items-center gap-2 text-zinc-400">
-                                   <Wind className="w-4 h-4" />
-                                   <span className="text-xs font-bold uppercase">Sunroof</span>
-                               </div>
-                               <div className="flex items-center justify-between mt-2">
-                                   <span className="text-lg font-medium text-white">Closed</span>
-                                   <button className="px-3 py-1 rounded-full bg-white/10 text-xs hover:bg-white/20 transition-colors">Open</button>
-                               </div>
-                          </div>
+	const toggleClimate = async () => {
+		if (!vehicle.climateId) {
+			toast.info("No climate/preconditioning entity linked");
+			return;
+		}
+		const target = vehicle.climateId as EntityName;
+		try {
+			if (target.startsWith("climate.")) {
+				if (vehicle.precondActive) {
+					await climateService.turnOff({ target });
+				} else {
+					await climateService.turnOn({ target });
+				}
+			} else {
+				await switchService.toggle({ target });
+			}
+			hapticSuccess();
+		} catch (err) {
+			toast.error(
+				err instanceof Error ? err.message : "Failed to toggle climate",
+			);
+		}
+	};
 
-                          {/* Odometer */}
-                          <div className="col-span-2 p-4 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-between">
-                               <div className="flex items-center gap-3">
-                                   <Gauge className="w-5 h-5 text-zinc-500" />
-                                   <div className="flex flex-col">
-                                       <span className="text-xs text-zinc-500">Odometer</span>
-                                       <span className="text-xl font-mono text-white">{carData.odometer?.toLocaleString()} km</span>
-                                   </div>
-                               </div>
-                               <div className="h-8 w-[1px] bg-white/10 mx-4" />
-                               <div className="flex items-center gap-3">
-                                   <MapPin className="w-5 h-5 text-zinc-500" />
-                                   <div className="flex flex-col">
-                                       <span className="text-xs text-zinc-500">Location</span>
-                                       <span className="text-sm text-white truncate max-w-[120px]">Home Garage</span>
-                                   </div>
-                               </div>
-                          </div>
-                      </motion.div>
-                  )}
+	return (
+		<>
+			<motion.div
+				initial={{ opacity: 0, scale: 0.96 }}
+				animate={{ opacity: 1, scale: 1 }}
+				className={cn("relative h-full col-span-2", className)}
+				onMouseDown={() => setIsPressed(true)}
+				onMouseUp={() => setIsPressed(false)}
+				onMouseLeave={() => setIsPressed(false)}
+				onClick={() => {
+					if (!isPressed) {
+						setOpen(true);
+						hapticLight();
+					}
+				}}
+			>
+				<AuroraCard
+					className={cn(
+						"relative flex flex-col justify-between p-5 cursor-pointer overflow-hidden group select-none touch-none",
+						"min-h-[180px] rounded-[24px]",
+						"bg-zinc-900/40 backdrop-blur-3xl",
+						"ring-1 ring-white/10 ring-inset border border-white/5",
+						"shadow-xl shadow-black/20",
+						isPressed
+							? "scale-[0.98]"
+							: "hover:bg-zinc-900/50 active:scale-[0.98]",
+						"transition-all duration-200",
+					)}
+				>
+					<div className="flex justify-between items-start z-10">
+						<div>
+							<h3 className="text-lg font-bold text-white">
+								{vehicle.displayName}
+							</h3>
+							<div className="flex items-center gap-1 text-xs text-zinc-400 mt-0.5 capitalize">
+								{vehicle.isLocked ? (
+									<Lock className="w-3 h-3" />
+								) : (
+									<Unlock className="w-3 h-3 text-red-400" />
+								)}
+								<span>{vehicle.lockLabel}</span>
+								{vehicle.isCharging && (
+									<span className="text-emerald-400">• Charging</span>
+								)}
+							</div>
+						</div>
 
-                  {/* --- CHARGING TAB --- */}
-                  {activeTab === "charging" && (
-                      <motion.div 
-                        key="charging"
-                        initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
-                        className="space-y-6"
-                      >
-                          <div className="flex items-center justify-between p-6 rounded-2xl bg-gradient-to-br from-emerald-900/20 to-zinc-900 border border-emerald-500/20">
-                              <div>
-                                  <span className="text-emerald-400 font-bold text-sm uppercase tracking-wider mb-1 block">Battery Level</span>
-                                  <div className="flex items-baseline gap-2">
-                                      <span className="text-5xl font-thin text-white">{carData.soc}%</span>
-                                      <span className="text-zinc-400">{carData.rangeElectric} km</span>
-                                  </div>
-                              </div>
-                              <div className="relative w-24 h-24">
-                                  {/* Circular Progress reused or Icon */}
-                                  <BatteryCharging className="w-16 h-16 text-emerald-500 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
-                              </div>
-                          </div>
+						<div className="relative w-10 h-10 flex items-center justify-center">
+							<svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
+								<path
+									className="text-white/10"
+									d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+									fill="none"
+									stroke="currentColor"
+									strokeWidth="3"
+								/>
+								<path
+									className={cn(
+										"transition-all duration-500",
+										(vehicle.soc ?? 0) > 20
+											? "text-emerald-500"
+											: "text-red-500",
+									)}
+									strokeDasharray={`${vehicle.soc ?? 0}, 100`}
+									d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+									fill="none"
+									stroke="currentColor"
+									strokeWidth="3"
+								/>
+							</svg>
+							<span className="absolute text-[10px] font-bold text-white">
+								{vehicle.soc !== undefined
+									? `${Math.round(vehicle.soc)}%`
+									: "--"}
+							</span>
+						</div>
+					</div>
 
-                          <div className="space-y-4">
-                              <div className="flex justify-between text-sm">
-                                  <span className="text-zinc-400">Charge Limit</span>
-                                  <span className="text-white font-bold">{chargeLimit}%</span>
-                              </div>
-                              <Slider 
-                                value={[chargeLimit]} 
-                                onValueChange={(v) => { setChargeLimit(v[0]); hapticLight(); }} 
-                                max={100} step={5} 
-                                className="py-2"
-                              />
-                              <p className="text-xs text-zinc-500">Recommended 80% for daily use to preserve battery health.</p>
-                          </div>
+					<div className="absolute right-[-20px] bottom-[-20px] w-48 h-32 opacity-50 grayscale group-hover:grayscale-0 group-hover:opacity-100 transition-all duration-500">
+						<img
+							src={carImage}
+							alt={vehicle.displayName}
+							className="w-full h-full object-cover"
+							style={{
+								maskImage:
+									"linear-gradient(to top, black 50%, transparent 100%)",
+							}}
+						/>
+					</div>
 
-                          <button className="w-full py-4 rounded-xl bg-white text-black font-bold text-sm hover:bg-zinc-200 transition-colors flex items-center justify-center gap-2">
-                              <Zap className="w-4 h-4 fill-black" />
-                              {carData.chargingstatus === 1 ? "Stop Charging" : "Start Charging"}
-                          </button>
-                      </motion.div>
-                  )}
+					<div className="relative z-10 flex gap-4">
+						<div className="flex flex-col">
+							<span className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">
+								Range
+							</span>
+							<span className="text-xl font-light text-white">
+								{vehicle.range !== undefined ? Math.round(vehicle.range) : "--"}{" "}
+								<span className="text-sm text-zinc-500">km</span>
+							</span>
+						</div>
+					</div>
+				</AuroraCard>
+			</motion.div>
 
-                  {/* --- CLIMATE TAB --- */}
-                  {activeTab === "climate" && (
-                      <motion.div 
-                        key="climate"
-                        initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
-                        className="space-y-6"
-                      >
-                           <div className="flex items-center justify-between">
-                               <h3 className="text-lg font-medium text-white">Preconditioning</h3>
-                               <Switch checked={!!carData.precondActive} onCheckedChange={toggleClimate} />
-                           </div>
+			<Dialog open={open} onOpenChange={setOpen}>
+				<DialogContent
+					onOpenAutoFocus={(e) => e.preventDefault()}
+					onCloseAutoFocus={(e) => e.preventDefault()}
+					className="bg-zinc-900/95 ring-1 ring-white/10 ring-inset border border-white/10 shadow-2xl sm:max-w-[800px] sm:rounded-[32px] p-0 overflow-hidden gap-0 max-h-[90vh] flex flex-col"
+				>
+					<DialogHeader className="sr-only">
+						<DialogTitle>{vehicle.displayName} Control</DialogTitle>
+						<DialogDescription>Vehicle Status and Settings</DialogDescription>
+					</DialogHeader>
 
-                           {/* Temp Control */}
-                           <div className="flex items-center justify-center gap-8 py-8">
-                               <button 
-                                onClick={() => setTargetTemp(t => t - 0.5)}
-                                className="w-12 h-12 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-white text-2xl flex items-center justify-center"
-                               >
-                                   -
-                               </button>
-                               <div className="flex flex-col items-center">
-                                   <span className="text-5xl font-light text-white">{targetTemp}°</span>
-                                   <span className="text-xs text-zinc-500 mt-1">Target Temperature</span>
-                               </div>
-                               <button 
-                                onClick={() => setTargetTemp(t => t + 0.5)}
-                                className="w-12 h-12 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-white text-2xl flex items-center justify-center"
-                               >
-                                   +
-                               </button>
-                           </div>
+					<div className="relative h-[260px] w-full bg-gradient-to-b from-zinc-800/50 to-zinc-950 border-b border-white/5 overflow-hidden">
+						<div className="absolute inset-0 flex items-center justify-center">
+							<img
+								src={carImage}
+								className="w-[82%] max-h-[210px] object-contain"
+								alt={vehicle.displayName}
+							/>
+						</div>
 
-                           {/* Tire Pressure (Moved to Climate/Service usually, putting here or creating new tab, user requested visualized car) */}
-                           <div className="mt-8 border-t border-white/5 pt-6">
-                               <h4 className="text-sm text-zinc-400 mb-4">Tire Pressure (kPa)</h4>
-                               <TireWidget 
-                                 fl={carData.tirepressureFrontLeft || 0} 
-                                 fr={carData.tirepressureFrontRight || 0} 
-                                 rl={carData.tirepressureRearLeft || 0} 
-                                 rr={carData.tirepressureRearRight || 0} 
-                               />
-                           </div>
-                      </motion.div>
-                  )}
-              </AnimatePresence>
-          </div>
+						<div className="absolute top-6 left-6 flex gap-2 z-20">
+							<div
+								className={cn(
+									"px-3 py-1.5 rounded-full border flex items-center gap-2 transition-colors",
+									vehicle.isLocked
+										? "bg-emerald-500/15 border-emerald-500/25 text-emerald-400"
+										: "bg-red-500/15 border-red-500/25 text-red-400",
+								)}
+							>
+								{vehicle.isLocked ? (
+									<Lock className="w-3 h-3" />
+								) : (
+									<Unlock className="w-3 h-3" />
+								)}
+								<span className="text-xs font-bold uppercase tracking-wider">
+									{vehicle.lockLabel}
+								</span>
+							</div>
+							{vehicle.precondActive && (
+								<div className="px-3 py-1.5 rounded-full bg-blue-500/15 border border-blue-500/25 text-blue-400 flex items-center gap-2">
+									<Fan className="w-3 h-3 animate-spin" />
+									<span className="text-xs font-bold uppercase tracking-wider">
+										AC ON
+									</span>
+								</div>
+							)}
+						</div>
 
-        </DialogContent>
-      </Dialog>
-    </>
-  );
+						<div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex bg-zinc-900/90 p-1 rounded-full border border-white/15 z-30">
+							{[
+								{ id: "controls", icon: Car, label: "Controls" },
+								{ id: "charging", icon: Zap, label: "Charge" },
+								{ id: "climate", icon: Fan, label: "Climate" },
+							].map((tab) => (
+								<button
+									key={tab.id}
+									type="button"
+									onClick={() => {
+										setActiveTab(tab.id as "controls" | "charging" | "climate");
+										hapticLight();
+									}}
+									className={cn(
+										"px-4 py-2 rounded-full flex items-center gap-2 text-xs font-medium transition-colors",
+										activeTab === tab.id
+											? "bg-white text-black"
+											: "text-zinc-400 hover:text-white hover:bg-white/10",
+									)}
+								>
+									<tab.icon className="w-3 h-3" />
+									{tab.label}
+								</button>
+							))}
+						</div>
+					</div>
+
+					<div className="flex-1 bg-zinc-950/60 p-6 overflow-y-auto min-h-[260px] [contain:content] will-change-[scroll-position]">
+						{activeTab === "controls" && (
+							<div
+								className="aurora-fade-panel grid grid-cols-2 md:grid-cols-3 gap-4"
+								data-state="open"
+							>
+								<button
+									type="button"
+									onClick={() => void toggleLock()}
+									className="col-span-2 md:col-span-1 h-32 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/5 flex flex-col items-center justify-center gap-3 group transition-colors"
+								>
+									<div
+										className={cn(
+											"w-12 h-12 rounded-full flex items-center justify-center",
+											vehicle.isLocked
+												? "bg-emerald-500 text-white"
+												: "bg-red-500 text-white",
+										)}
+									>
+										{vehicle.isLocked ? (
+											<Lock className="w-6 h-6" />
+										) : (
+											<Unlock className="w-6 h-6" />
+										)}
+									</div>
+									<span className="text-sm font-medium text-zinc-300 group-hover:text-white">
+										{vehicle.isLocked ? "Tap to Unlock" : "Tap to Lock"}
+									</span>
+								</button>
+
+								<div className="col-span-2 p-4 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-between">
+									<div className="flex items-center gap-3">
+										<Gauge className="w-5 h-5 text-zinc-500" />
+										<div className="flex flex-col">
+											<span className="text-xs text-zinc-500">Odometer</span>
+											<span className="text-xl font-mono text-white">
+												{vehicle.odometer !== undefined
+													? `${vehicle.odometer.toLocaleString()} km`
+													: "--"}
+											</span>
+										</div>
+									</div>
+									<div className="flex flex-col items-end">
+										<span className="text-xs text-zinc-500">Range</span>
+										<span className="text-xl font-mono text-white">
+											{vehicle.range !== undefined
+												? `${vehicle.range} km`
+												: "--"}
+										</span>
+									</div>
+								</div>
+							</div>
+						)}
+
+						{activeTab === "charging" && (
+							<div className="aurora-fade-panel space-y-6" data-state="open">
+								<div className="flex items-center justify-between p-6 rounded-2xl bg-gradient-to-br from-emerald-900/20 to-zinc-900 border border-emerald-500/20">
+									<div>
+										<span className="text-emerald-400 font-bold text-sm uppercase tracking-wider mb-1 block">
+											Battery Level
+										</span>
+										<div className="flex items-baseline gap-2">
+											<span className="text-5xl font-thin text-white">
+												{vehicle.soc !== undefined ? `${vehicle.soc}%` : "--"}
+											</span>
+											<span className="text-zinc-400">
+												{vehicle.range !== undefined
+													? `${vehicle.range} km`
+													: ""}
+											</span>
+										</div>
+									</div>
+									<BatteryCharging className="w-14 h-14 text-emerald-500" />
+								</div>
+								<p className="text-xs text-zinc-500">
+									{vehicle.isCharging
+										? "Charging session active in Home Assistant."
+										: "Charger disconnected or idle."}
+								</p>
+							</div>
+						)}
+
+						{activeTab === "climate" && (
+							<div className="aurora-fade-panel space-y-6" data-state="open">
+								<div className="flex items-center justify-between p-4 rounded-2xl bg-white/5 border border-white/5">
+									<div>
+										<h3 className="text-base font-medium text-white">
+											Preconditioning
+										</h3>
+										<p className="text-xs text-zinc-500">
+											{vehicle.climateId || "No climate entity linked"}
+										</p>
+									</div>
+									<Switch
+										disabled={!vehicle.climateId}
+										checked={vehicle.precondActive}
+										onCheckedChange={() => void toggleClimate()}
+									/>
+								</div>
+
+								{vehicle.hasTireData && (
+									<div className="border-t border-white/5 pt-6">
+										<h4 className="text-sm text-zinc-400 mb-4">
+											Tire Pressure (kPa)
+										</h4>
+										<TireWidget
+											fl={vehicle.fl}
+											fr={vehicle.fr}
+											rl={vehicle.rl}
+											rr={vehicle.rr}
+										/>
+									</div>
+								)}
+							</div>
+						)}
+					</div>
+				</DialogContent>
+			</Dialog>
+		</>
+	);
 };

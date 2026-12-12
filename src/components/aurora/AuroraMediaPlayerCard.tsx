@@ -160,7 +160,7 @@ export function AuroraMediaPlayerCard({
 		return (
 			<Card
 				className={cn(
-					"relative overflow-hidden border-0 h-full flex",
+					"relative overflow-hidden border-0 h-full flex flex-row gap-0",
 					className,
 				)}
 			>
@@ -187,7 +187,7 @@ export function AuroraMediaPlayerCard({
 				</div>
 
 				{/* Right: Info & Controls */}
-				<div className="flex-1 flex flex-col justify-center p-4 bg-zinc-900/60 backdrop-blur-xl">
+				<div className="flex-1 min-w-0 flex flex-col justify-center p-4 bg-zinc-900/60 backdrop-blur-xl">
 					<div className="mb-3">
 						<div className="text-base font-medium text-white truncate">
 							{mediaTitle}

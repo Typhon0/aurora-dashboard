@@ -1,404 +1,745 @@
+import type { EntityName } from "@hakit/core";
 import {
-  useMemo,
-  useState,
-  useCallback,
-  useEffect,
-} from "react";
-import { useHass } from "@hakit/core";
-import { ThemeToggle } from "../components/ui/theme-toggle";
-import { Button } from "../components/ui/button";
-import { Pencil, Check, CarFront, X } from "lucide-react";
-import { cn } from "../lib/utils";
+	BedDouble,
+	Briefcase,
+	CarFront,
+	Home,
+	LayoutDashboard as LayoutIcon,
+	Settings,
+	Sofa,
+	Utensils,
+	X,
+	Zap,
+} from "lucide-react";
+import { lazy, memo, Suspense, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { AddCardDialog } from "../components/aurora/AddCardDialog";
+import { AuroraErrorBoundary } from "../components/aurora/base/AuroraErrorBoundary";
+import { DashboardHeaderStatus } from "../components/aurora/DashboardHeaderStatus";
+import {
+	AuroraAlarmCard,
+	AuroraAreaCard,
+	AuroraBinarySensorCard,
+	AuroraButtonCard,
+	AuroraCalendarCard,
+	AuroraCameraCard,
+	AuroraCarCard,
+	AuroraClimateCard,
+	AuroraCoverCard,
+	AuroraEntitiesCard,
+	AuroraFamilyCard,
+	AuroraFanCard,
+	AuroraGarbageCollectionCard,
+	AuroraGaugeCard,
+	AuroraLightCard,
+	AuroraLockCard,
+	AuroraMediaPlayerCard,
+	AuroraNumberCard,
+	AuroraPictureCard,
+	AuroraSceneCard,
+	AuroraSelectCard,
+	AuroraSensorCard,
+	AuroraSwitchCard,
+	AuroraTimeCard,
+	AuroraTimerCard,
+	AuroraTriggerCard,
+	AuroraVacuumCard,
+	AuroraWeatherCard,
+} from "../components/aurora/registry";
 
-import GridLayout, { useContainerWidth } from "react-grid-layout";
+// Full-screen views carry three.js and energy charting: keep them out of the entry chunk.
+const AuroraCarView = lazy(() =>
+	import("../components/aurora/AuroraCarView").then((m) => ({
+		default: m.AuroraCarView,
+	})),
+);
+const AuroraEnergyView = lazy(() =>
+	import("../components/aurora/AuroraEnergyView").then((m) => ({
+		default: m.AuroraEnergyView,
+	})),
+);
+
+import { useUser } from "@hakit/core";
+import { AnimatePresence, motion } from "motion/react";
+import type { Layout } from "react-grid-layout";
+import GridLayout, { verticalCompactor } from "react-grid-layout";
+import { useContainerWidth } from "../hooks/useContainerWidth";
+import { useEntitiesByDomain } from "../hooks/useEntitiesByDomain";
+import type { CardConfig } from "../lib/cardRegistry";
+import {
+	addCardToDashboard,
+	type DashboardState,
+	generateAutoLayout,
+	loadDashboard,
+	removeCardFromDashboard,
+	saveDashboard,
+} from "../lib/dashboardStorage";
+import { cn } from "../lib/utils";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 
-// Layout Data & Components
-import { initialLayout, type RGLItem } from "./dashboard-layout";
-import { CardRenderer } from "../components/aurora/CardRenderer";
-import { AuroraFabCard } from "../components/aurora/AuroraFabCard";
-import { AuroraCarView } from "../components/aurora/AuroraCarView";
-import { AnimatePresence } from "motion/react";
+const DEFAULT_CARDS: CardConfig[] = [
+	{
+		id: "light-bureau",
+		type: "light",
+		entityId: "light.lampe_bureau",
+		title: "Bureau",
+		size: "control",
+	},
+	{
+		id: "led-strip-bureau",
+		type: "light",
+		entityId: "light.led_strip_bureau",
+		title: "LED Strip",
+		size: "control",
+	},
+];
 
-const STORAGE_KEY = "aurora-dashboard-layout-v4-granular";
+const resolveTriggerDomain = (
+	entityId: string,
+): "script" | "scene" | "button" | "automation" => {
+	const domain = entityId.split(".")[0];
+	if (
+		domain === "script" ||
+		domain === "scene" ||
+		domain === "button" ||
+		domain === "automation"
+	) {
+		return domain;
+	}
+	return "script";
+};
+
+const sameStringList = (a?: string[], b?: string[]) => {
+	if (a === b) return true;
+	if (!a || !b || a.length !== b.length) return false;
+	return a.every((val, idx) => val === b[idx]);
+};
+
+export const MemoizedGridCard = memo(
+	function MemoizedGridCard({
+		config,
+		defaultWeatherEntityId,
+	}: {
+		config: CardConfig;
+		defaultWeatherEntityId?: string;
+	}) {
+		const commonClasses = "w-full h-full";
+		const multiIds = (
+			config.entityIds?.length
+				? config.entityIds
+				: config.entityId
+					? [config.entityId]
+					: []
+		) as EntityName[];
+
+		const renderCard = () => {
+			switch (config.type) {
+				case "light":
+					return (
+						<AuroraLightCard
+							entityId={config.entityId as EntityName}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "switch":
+					return (
+						<AuroraSwitchCard
+							entityId={config.entityId as EntityName}
+							className={commonClasses}
+						/>
+					);
+				case "button":
+					return (
+						<AuroraButtonCard
+							entityId={config.entityId as EntityName}
+							title={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "climate":
+					return (
+						<AuroraClimateCard
+							entityId={config.entityId as EntityName}
+							className={commonClasses}
+						/>
+					);
+				case "fan":
+					return (
+						<AuroraFanCard
+							entityId={config.entityId as EntityName}
+							className={commonClasses}
+						/>
+					);
+				case "cover":
+					return (
+						<AuroraCoverCard
+							entityId={config.entityId as EntityName}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "sensor":
+					return (
+						<AuroraSensorCard
+							entityId={config.entityId as EntityName}
+							className={commonClasses}
+						/>
+					);
+				case "binary_sensor":
+					return (
+						<AuroraBinarySensorCard
+							entityId={config.entityId as EntityName}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "gauge":
+					return (
+						<AuroraGaugeCard
+							entityId={config.entityId as EntityName}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "number":
+					return (
+						<AuroraNumberCard
+							entityId={config.entityId as EntityName}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "select":
+					return (
+						<AuroraSelectCard
+							entityId={config.entityId as EntityName}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "lock":
+					return (
+						<AuroraLockCard
+							entityId={config.entityId as EntityName}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "media_player":
+					return (
+						<AuroraMediaPlayerCard
+							entityId={config.entityId as EntityName}
+							className={commonClasses}
+						/>
+					);
+				case "scene":
+					return (
+						<AuroraSceneCard
+							entityId={config.entityId as EntityName}
+							className={commonClasses}
+						/>
+					);
+				case "timer":
+					return (
+						<AuroraTimerCard
+							entityId={config.entityId as EntityName}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "trigger":
+					return (
+						<AuroraTriggerCard
+							domain={resolveTriggerDomain(config.entityId)}
+							target={config.entityId}
+							title={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "picture":
+					return (
+						<AuroraPictureCard
+							entityId={config.entityId as EntityName}
+							title={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "time":
+					return (
+						<AuroraTimeCard
+							entityId={
+								config.entityId && config.entityId !== "time"
+									? (config.entityId as EntityName)
+									: undefined
+							}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "weather": {
+					const resolvedWeatherId =
+						config.entityId && config.entityId !== "weather"
+							? config.entityId
+							: defaultWeatherEntityId;
+					if (!resolvedWeatherId) {
+						return (
+							<div className="w-full h-full rounded-[24px] bg-zinc-900/90 border border-white/10 p-4 flex items-center justify-center text-xs text-zinc-400">
+								No weather entity configured
+							</div>
+						);
+					}
+					return (
+						<AuroraWeatherCard
+							entityId={resolvedWeatherId as EntityName}
+							className={commonClasses}
+						/>
+					);
+				}
+				case "camera":
+					return (
+						<AuroraCameraCard
+							entityId={config.entityId as EntityName}
+							relatedEntityIds={
+								config.relatedEntityIds as EntityName[] | undefined
+							}
+							className={commonClasses}
+						/>
+					);
+				case "calendar":
+					return (
+						<AuroraCalendarCard
+							entity={
+								config.entityId ? (config.entityId as EntityName) : undefined
+							}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "alarm":
+					return (
+						<AuroraAlarmCard
+							entityId={config.entityId as EntityName}
+							relatedEntityIds={
+								config.relatedEntityIds as EntityName[] | undefined
+							}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "vacuum":
+					return (
+						<AuroraVacuumCard
+							entityId={config.entityId as EntityName}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "garbage_collection":
+					return (
+						<AuroraGarbageCollectionCard
+							entity={
+								config.entityId ? (config.entityId as EntityName) : undefined
+							}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "entities":
+					return (
+						<AuroraEntitiesCard
+							entityIds={multiIds}
+							title={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "area":
+					return (
+						<AuroraAreaCard
+							title={config.title || "Area"}
+							entityIds={multiIds}
+							className={commonClasses}
+						/>
+					);
+				case "family":
+					return (
+						<AuroraFamilyCard
+							people={multiIds}
+							titleOverride={config.title}
+							className={commonClasses}
+						/>
+					);
+				case "car":
+					return (
+						<AuroraCarCard
+							entityId={config.entityId as EntityName}
+							relatedEntityIds={
+								config.relatedEntityIds as EntityName[] | undefined
+							}
+							carName={config.title}
+							className={commonClasses}
+						/>
+					);
+				default:
+					return null;
+			}
+		};
+
+		const content = renderCard();
+		if (!content) return null;
+
+		return (
+			<AuroraErrorBoundary label={config.title || config.type}>
+				{content}
+			</AuroraErrorBoundary>
+		);
+	},
+	(prev, next) =>
+		prev.config.id === next.config.id &&
+		prev.config.type === next.config.type &&
+		prev.config.entityId === next.config.entityId &&
+		prev.config.title === next.config.title &&
+		prev.defaultWeatherEntityId === next.defaultWeatherEntityId &&
+		sameStringList(prev.config.entityIds, next.config.entityIds) &&
+		sameStringList(prev.config.relatedEntityIds, next.config.relatedEntityIds),
+);
+
+const rooms = [
+	{ id: "Home", icon: Home, label: "Home" },
+	{ id: "Living Room", icon: Sofa, label: "Living Room" },
+	{ id: "Kitchen", icon: Utensils, label: "Kitchen" },
+	{ id: "Bedroom", icon: BedDouble, label: "Bedroom" },
+	{ id: "Office", icon: Briefcase, label: "Office" },
+	{ id: "Energy", icon: Zap, label: "Energy" },
+	{ id: "Car", icon: CarFront, label: "My Car" },
+];
 
 export function Dashboard() {
-  const hass = useHass() as any;
-  const [isEditMode, setIsEditMode] = useState(false);
-  const [layoutItems, setLayoutItems] = useState<RGLItem[]>([]);
-  const [view, setView] = useState<"dashboard" | "car">(
-    "dashboard",
-  );
+	const user = useUser();
+	const [activeRoom, setActiveRoom] = useState("Home");
+	const [isEditMode, setIsEditMode] = useState(false);
+	const [view, setView] = useState<"dashboard" | "car" | "energy">("dashboard");
+	const [weatherDialogOpen, setWeatherDialogOpen] = useState(false);
+	const weatherEntities = useEntitiesByDomain("weather");
+	const primaryWeatherEntityId = weatherEntities[0]?.entityId;
 
-  // Check entity existence
-  const exists = useCallback(
-    (id?: string) => {
-      if (!id) return true;
-      if (hass?.getEntity) return !!hass.getEntity(id);
-      const containers = [
-        hass?.getAllEntities?.(),
-        hass?.entities,
-        hass?.states,
-        hass?.__ENTITIES__,
-      ];
-      for (const c of containers) {
-        if (c && typeof c === "object" && id in c) return true;
-      }
-      return false;
-    },
-    [hass],
-  );
+	const { width, containerRef } = useContainerWidth();
 
-  const {
-    width,
-    containerRef,
-    // mounted, // Optional: useful if we want to show loading state
-  } = useContainerWidth();
+	// --- CARD STATE MANAGEMENT ---
+	const [dashboard, setDashboard] = useState<DashboardState>(() =>
+		loadDashboard(localStorage, DEFAULT_CARDS),
+	);
+	const cardsConfig = dashboard.cards;
+	const layout = dashboard.layout;
 
-  // Initialize Items
-  useEffect(() => {
-    if (!hass) return;
-    if (layoutItems.length > 0) return;
+	const persist = (next: DashboardState) => {
+		setDashboard(next);
+		saveDashboard(localStorage, next);
+	};
 
-    const savedLayout = localStorage.getItem(STORAGE_KEY);
+	// Add Card Dialog State
+	const [isAddCardOpen, setIsAddCardOpen] = useState(false);
 
-    if (savedLayout) {
-      try {
-        const parsed = JSON.parse(savedLayout);
-        const validItems = parsed.filter(
-          (i: RGLItem) =>
-            i.type === "header" ||
-            !i.entityId ||
-            exists(i.entityId),
-        );
-        setLayoutItems(validItems);
-        return;
-      } catch (e) {
-        console.error("Failed to load saved layout:", e);
-      }
-    }
+	const handleAddCard = (config: CardConfig) => {
+		persist(addCardToDashboard(dashboard, config));
+		toast.success(`Added ${config.title || config.entityId}`);
+	};
 
-    const validItems = initialLayout.filter(
-      (i) =>
-        i.type === "header" ||
-        !i.entityId ||
-        exists(i.entityId),
-    );
-    setLayoutItems(validItems);
-  }, [hass, exists, layoutItems.length]);
+	// --- 2. Map config to Components ---
+	const initialCards = useMemo(() => {
+		return cardsConfig.map((c) => ({
+			id: c.id,
+			component: (
+				<MemoizedGridCard
+					config={c}
+					defaultWeatherEntityId={primaryWeatherEntityId}
+				/>
+			),
+		}));
+	}, [cardsConfig, primaryWeatherEntityId]);
 
-  // Convert to RGL format
-  const layout = useMemo(() => {
-    return layoutItems.map((item) => ({
-      i: item.i,
-      x: item.x,
-      y: item.y,
-      w: item.w,
-      h: item.h,
-      minW: item.minW || 1,
-      minH: item.minH || 1,
-    }));
-  }, [layoutItems]);
+	const onLayoutChange = (newLayout: Layout) => {
+		if (!isEditMode) return;
+		persist({ ...dashboard, layout: newLayout });
+	};
 
-  // Simple layout change
-  const onLayoutChange = (newLayout: any[]) => {
-    if (!isEditMode) return;
+	const handleResetLayout = () => {
+		persist({ ...dashboard, layout: generateAutoLayout(dashboard.cards) });
+		toast.success("Layout reset!");
+	};
 
-    const updatedItems = layoutItems.map((item) => {
-      const newPos = newLayout.find((l: any) => l.i === item.i);
-      if (newPos) {
-        return {
-          ...item,
-          x: newPos.x,
-          y: newPos.y,
-          w: newPos.w,
-          h: newPos.h,
-        };
-      }
-      return item;
-    });
+	const handleSaveLayout = () => {
+		toast.success("Layout saved!");
+		setIsEditMode(false);
+	};
 
-    setLayoutItems(updatedItems);
-  };
+	const toggleEditMode = () => {
+		if (isEditMode) {
+			handleSaveLayout();
+		} else {
+			setIsEditMode(true);
+			toast.info("Edit mode enabled - Drag cards");
+		}
+	};
 
-  // Save layout
-  const saveLayout = () => {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(layoutItems),
-      );
-      console.log("✅ Layout saved");
-    } catch (e) {
-      console.error("Failed to save layout:", e);
-    }
-  };
+	const removeCard = (cardId: string) => {
+		persist(removeCardFromDashboard(dashboard, cardId));
+		toast.success("Card removed");
+	};
 
-  // Reset layout
-  const resetLayout = () => {
-    const validItems = initialLayout.filter(
-      (i) =>
-        i.type === "header" ||
-        !i.entityId ||
-        exists(i.entityId),
-    );
-    setLayoutItems(validItems);
-    localStorage.removeItem(STORAGE_KEY);
-  };
+	const vibrate = (pattern: number) => {
+		if (typeof navigator !== "undefined" && navigator.vibrate)
+			navigator.vibrate(pattern);
+	};
 
-  // Remove item
-  const removeItem = (itemId: string) => {
-    setLayoutItems((prev) =>
-      prev.filter((i) => i.i !== itemId),
-    );
-  };
+	return (
+		<div className="min-h-screen bg-zinc-950 relative overflow-hidden selection:bg-pink-500/30">
+			<div className="fixed inset-0 bg-gradient-to-br from-stone-950 via-amber-950/20 to-stone-900 -z-10 pointer-events-none" />
 
-  // Toggle edit mode
-  const toggleEditMode = () => {
-    if (isEditMode) {
-      saveLayout();
-    }
-    setIsEditMode(!isEditMode);
-  };
+			{/* Navigation Rail */}
+			<motion.div
+				initial={{ opacity: 0, x: -20 }}
+				animate={{ opacity: 1, x: 0 }}
+				transition={{ duration: 0.5 }}
+				className="fixed left-6 top-1/2 -translate-y-1/2 w-[80px] py-8 flex flex-col items-center gap-8 rounded-[40px] z-50 border border-white/10"
+				style={{
+					backgroundColor: "rgba(24, 24, 27, 0.86)",
+					boxShadow: "0 10px 20px rgba(0,0,0,0.3)",
+				}}
+			>
+				{rooms.map((room) => {
+					const isActive =
+						room.id === "Car"
+							? view === "car"
+							: room.id === "Energy"
+								? view === "energy"
+								: view === "dashboard" && activeRoom === room.id;
 
-  return (
-    <div className="min-h-screen bg-black text-white selection:bg-blue-500/30 pb-20">
-      {/* Background Aurora */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-blue-600/20 rounded-full blur-[128px] opacity-40 mix-blend-screen animate-pulse-slow" />
-        <div className="absolute bottom-[-20%] right-[-10%] w-[50%] h-[50%] bg-purple-600/20 rounded-full blur-[128px] opacity-40 mix-blend-screen animate-pulse-slow delay-75" />
-      </div>
+					return (
+						<button
+							key={room.id}
+							onClick={() => {
+								vibrate(10);
+								if (room.id === "Car") {
+									setView("car");
+								} else if (room.id === "Energy") {
+									setView("energy");
+								} else {
+									setActiveRoom(room.id);
+									setView("dashboard");
+								}
+							}}
+							className={cn(
+								"w-[56px] h-[56px] rounded-full flex items-center justify-center transition-all duration-300 relative group",
+								isActive ? "text-white" : "text-white/40 hover:text-white/60",
+							)}
+						>
+							{isActive && (
+								<motion.div
+									layoutId="activeRail"
+									className="absolute inset-0 bg-white/10 rounded-full"
+									transition={{
+										type: "spring",
+										stiffness: 300,
+										damping: 30,
+									}}
+								/>
+							)}
+							<room.icon className="w-7 h-7 relative z-10" strokeWidth={1.5} />
+							<div className="absolute left-full ml-4 px-3 py-1.5 bg-zinc-900/95 text-white text-xs font-medium rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap border border-white/15">
+								{room.label}
+							</div>
+						</button>
+					);
+				})}
 
-      <div className="relative z-10 p-6 lg:p-10 max-w-[1600px] mx-auto space-y-10">
-        {/* Header */}
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-4">
-          <div>
-            <h1 className="text-4xl lg:text-5xl font-thin tracking-tight text-white/90">
-              Aurora{" "}
-              <span className="font-bold bg-gradient-to-r from-blue-300 to-purple-300 bg-clip-text text-transparent">
-                Dashboard
-              </span>
-            </h1>
-            <p className="text-white/40 mt-2 font-light tracking-wide">
-              Home Automation • iOS 26 Glassmorphism
-            </p>
-          </div>
+				<div className="w-8 h-[1px] bg-white/10" />
 
-          <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setView("car")}
-              className="gap-2 text-white/60 hover:text-white hover:bg-white/10"
-            >
-              <CarFront className="w-4 h-4" />
-              <span className="hidden sm:inline">My Car</span>
-            </Button>
+				<button
+					onClick={() => {
+						toggleEditMode();
+						vibrate(10);
+					}}
+					className={cn(
+						"w-[56px] h-[56px] rounded-full flex items-center justify-center transition-all duration-300",
+						isEditMode
+							? "text-white bg-blue-500/20 ring-1 ring-blue-500/50"
+							: "text-white/30 hover:text-white/50",
+					)}
+				>
+					<Settings className="w-6 h-6" />
+				</button>
+			</motion.div>
 
-            {isEditMode && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={resetLayout}
-                className="gap-2 text-red-400 hover:text-red-300 hover:bg-red-500/10"
-              >
-                Reset
-              </Button>
-            )}
+			{/* Status Header */}
+			<DashboardHeaderStatus
+				weatherDialogOpen={weatherDialogOpen}
+				onWeatherDialogOpenChange={setWeatherDialogOpen}
+				isEditMode={isEditMode}
+				onResetLayout={handleResetLayout}
+				onSaveLayout={handleSaveLayout}
+				onVibrate={() => vibrate(10)}
+			/>
 
-            <Button
-              variant={isEditMode ? "default" : "ghost"}
-              size="sm"
-              onClick={toggleEditMode}
-              className={cn(
-                "gap-2 transition-all",
-                isEditMode
-                  ? "bg-blue-600 hover:bg-blue-700 text-white"
-                  : "text-white/60 hover:text-white hover:bg-white/10",
-              )}
-            >
-              {isEditMode ? (
-                <Check className="w-4 h-4" />
-              ) : (
-                <Pencil className="w-4 h-4" />
-              )}
-              {isEditMode ? "Done" : "Edit"}
-            </Button>
+			<Suspense fallback={null}>
+				<AnimatePresence>
+					{view === "car" && (
+						<AuroraCarView onClose={() => setView("dashboard")} />
+					)}
+					{view === "energy" && (
+						<AuroraEnergyView onClose={() => setView("dashboard")} />
+					)}
+				</AnimatePresence>
+			</Suspense>
 
-            <div className="bg-white/5 backdrop-blur-xl rounded-full px-4 py-2 border border-white/10 flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-              <span className="text-sm text-white/60 font-medium">
-                System Online
-              </span>
-            </div>
+			<div className="ml-[120px] px-8 py-8 pt-24 max-w-[1800px]">
+				<div className="mb-8">
+					<h1 className="text-4xl font-light text-white tracking-tight">
+						Good Afternoon,{" "}
+						<span className="font-semibold">{user?.name || "Home"}</span>
+					</h1>
+					<p className="text-white/40 text-lg mt-1 font-medium">{activeRoom}</p>
+				</div>
 
-            <ThemeToggle />
-          </div>
-        </header>
+				{isEditMode && (
+					<div className="mb-6 p-4 rounded-2xl bg-zinc-900/90 border border-blue-500/35 flex items-center gap-3">
+						<div className="w-2 h-2 rounded-full bg-blue-400" />
+						<p className="text-white/80 text-sm">
+							<strong>Edit Mode Active:</strong> Drag cards to rearrange
+						</p>
+					</div>
+				)}
 
-        {/* Edit Mode Banner */}
-        {isEditMode && (
-          <div className="bg-blue-500/10 backdrop-blur-md border border-blue-500/30 rounded-2xl p-4">
-            <div className="flex items-center gap-3">
-              <div className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
-              <p className="text-white/80 text-sm">
-                <strong>Mode Édition Actif:</strong> Glissez les
-                cartes pour les réorganiser.
-              </p>
-            </div>
-          </div>
-        )}
+				<div
+					ref={containerRef as any}
+					className={cn(
+						"pb-24 transition-all duration-500 rounded-[2rem]",
+						isEditMode && "bg-white/5 ring-1 ring-white/10 p-4",
+					)}
+					style={{
+						backgroundImage: isEditMode
+							? "radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px)"
+							: "none",
+						backgroundSize: "24px 24px",
+					}}
+				>
+					{layout.length === 0 && !isEditMode && (
+						<div className="h-[400px] flex flex-col items-center justify-center text-zinc-600">
+							<LayoutIcon size={48} className="mb-4 opacity-20" />
+							<p>Dashboard is empty.</p>
+							<button
+								onClick={() => toggleEditMode()}
+								className="text-blue-500 hover:text-blue-400 mt-2 text-sm"
+							>
+								Enter Edit Mode
+							</button>
+						</div>
+					)}
+					<GridLayout
+						className="layout"
+						layout={layout}
+						width={width}
+						gridConfig={{
+							cols: 8,
+							rowHeight: 170,
+							margin: [20, 20],
+							containerPadding: [0, 0],
+						}}
+						dragConfig={{
+							enabled: isEditMode,
+							handle: ".drag-handle",
+						}}
+						resizeConfig={{
+							enabled: false,
+						}}
+						compactor={verticalCompactor}
+						onLayoutChange={onLayoutChange}
+					>
+						{initialCards.map((card) => (
+							<div
+								key={card.id}
+								className={cn(
+									"relative",
+									"hover:z-[100] z-0",
+									isEditMode && "hover:ring-2 hover:ring-blue-400/50",
+								)}
+							>
+								<div className="h-full w-full relative">
+									{isEditMode && (
+										<div
+											className="drag-handle absolute top-2 left-2 w-8 h-8 bg-zinc-900/90 border border-white/15
+                      rounded-lg flex items-center justify-center cursor-grab active:cursor-grabbing z-50 hover:bg-zinc-800/90 transition-colors"
+										>
+											<svg
+												className="w-4 h-4 text-white/60"
+												viewBox="0 0 24 24"
+												fill="none"
+											>
+												<circle cx="9" cy="7" r="1.5" fill="currentColor" />
+												<circle cx="15" cy="7" r="1.5" fill="currentColor" />
+												<circle cx="9" cy="12" r="1.5" fill="currentColor" />
+												<circle cx="15" cy="12" r="1.5" fill="currentColor" />
+												<circle cx="9" cy="17" r="1.5" fill="currentColor" />
+												<circle cx="15" cy="17" r="1.5" fill="currentColor" />
+											</svg>
+										</div>
+									)}
 
-        {/* Grid Layout Container */}
-        <div
-          ref={containerRef as any}
-          className={cn(
-            "transition-all duration-500 rounded-[2rem]",
-            isEditMode && "bg-white/5 ring-1 ring-white/10 p-4",
-          )}
-          style={{
-            backgroundImage: isEditMode
-              ? "radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px)"
-              : "none",
-            backgroundSize: "24px 24px",
-          }}
-        >
-          <GridLayout
-            className="layout"
-            width={width}
-            layout={layout}
-            gridConfig={{
-              cols: 5,
-              rowHeight: 110,
-              margin: [20, 20],
-              containerPadding: [0, 0],
-            }}
-            dragConfig={{
-              enabled: isEditMode,
-              handle: ".drag-handle",
-            }}
-            resizeConfig={{
-              enabled: false,
-            }}
-            compactType="vertical"
-            preventCollision={false}
-            onLayoutChange={onLayoutChange as any}
-          >
-            {layoutItems.map((item) => (
-              <div
-                key={item.i}
-                className={cn(
-                  "transition-all duration-200",
-                  isEditMode &&
-                  "hover:ring-2 hover:ring-blue-400/50",
-                )}
-              >
-                <div className="h-full w-full relative">
-                  {isEditMode && (
-                    <div className="absolute inset-0 border-2 border-dashed border-white/20 rounded-[1.75rem] pointer-events-none z-40" />
-                  )}
+									<div
+										className={cn(
+											"h-full w-full",
+											isEditMode && "pointer-events-none",
+										)}
+										style={{ boxSizing: "border-box" }}
+									>
+										{card.component}
+									</div>
 
-                  {isEditMode && (
-                    <div className="drag-handle absolute top-2 left-2 w-8 h-8 bg-white/10 backdrop-blur-md rounded-lg flex items-center justify-center cursor-grab active:cursor-grabbing z-50 hover:bg-white/20 transition-all">
-                      <svg
-                        className="w-4 h-4 text-white/60"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                      >
-                        <circle
-                          cx="9"
-                          cy="7"
-                          r="1.5"
-                          fill="currentColor"
-                        />
-                        <circle
-                          cx="15"
-                          cy="7"
-                          r="1.5"
-                          fill="currentColor"
-                        />
-                        <circle
-                          cx="9"
-                          cy="12"
-                          r="1.5"
-                          fill="currentColor"
-                        />
-                        <circle
-                          cx="15"
-                          cy="12"
-                          r="1.5"
-                          fill="currentColor"
-                        />
-                        <circle
-                          cx="9"
-                          cy="17"
-                          r="1.5"
-                          fill="currentColor"
-                        />
-                        <circle
-                          cx="15"
-                          cy="17"
-                          r="1.5"
-                          fill="currentColor"
-                        />
-                      </svg>
-                    </div>
-                  )}
+									{isEditMode && (
+										<button
+											onClick={(e) => {
+												e.stopPropagation();
+												removeCard(card.id);
+											}}
+											className="nodrag absolute -top-2 -right-2 w-7 h-7 bg-red-500 hover:bg-red-600 rounded-full flex items-center justify-center shadow-lg z-50 transition-all active:scale-90"
+										>
+											<X className="w-4 h-4 text-white" />
+										</button>
+									)}
+								</div>
+							</div>
+						))}
+					</GridLayout>
+				</div>
+			</div>
 
-                  <div
-                    className={cn(
-                      "h-full w-full",
-                      isEditMode && "pointer-events-none",
-                    )}
-                  >
-                    <CardRenderer
-                      item={item}
-                      isEditMode={isEditMode}
-                    />
-                  </div>
+			{/* Add Card Button (FAB) */}
+			<button
+				onClick={() => setIsAddCardOpen(true)}
+				className="fixed bottom-6 right-6 w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 rounded-full shadow-xl shadow-blue-500/30 flex items-center justify-center text-white transition-all active:scale-95 z-50"
+			>
+				<svg
+					className="w-6 h-6"
+					fill="none"
+					viewBox="0 0 24 24"
+					stroke="currentColor"
+				>
+					<path
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						strokeWidth={2}
+						d="M12 4v16m8-8H4"
+					/>
+				</svg>
+			</button>
 
-                  {isEditMode && item.type !== "header" && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeItem(item.i);
-                      }}
-                      className="nodrag absolute -top-2 -right-2 w-7 h-7 bg-red-500 hover:bg-red-600 rounded-full flex items-center justify-center shadow-lg z-50 transition-all active:scale-90"
-                    >
-                      <X className="w-4 h-4 text-white" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </GridLayout>
-        </div>
-
-        <AuroraFabCard
-          domain="script"
-          target="script.home_arrive"
-        />
-      </div>
-
-      <AnimatePresence>
-        {view === "car" && (
-          <AuroraCarView onClose={() => setView("dashboard")} />
-        )}
-      </AnimatePresence>
-
-      <style>{`
-        @keyframes pulse-slow {
-          0%, 100% { opacity: 0.4; }
-          50% { opacity: 0.6; }
-        }
-        .animate-pulse-slow {
-          animation: pulse-slow 8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-        }
-        .delay-75 {
-          animation-delay: 2s;
-        }
-      `}</style>
-    </div>
-  );
+			{/* Add Card Dialog */}
+			<AddCardDialog
+				open={isAddCardOpen}
+				onOpenChange={setIsAddCardOpen}
+				onAddCard={handleAddCard}
+			/>
+		</div>
+	);
 }

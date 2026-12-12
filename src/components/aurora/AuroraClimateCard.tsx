@@ -1,567 +1,676 @@
-import React, { useCallback, useState, useRef, useEffect } from "react";
-import { useEntity, useService, type EntityName } from "@hakit/core";
-import { AuroraCard } from "./base/AuroraCard";
+import { type EntityName, useEntity, useService } from "@hakit/core";
 import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogDescription,
-} from "../ui/dialog";
-import {
-    Thermometer, Power, Flame, Snowflake, Fan, Droplets, RefreshCw,
-    Wind, Gauge, Leaf, Zap, Moon, Sun, Settings, ChevronRight
+	Activity,
+	ChevronLeft,
+	Droplets,
+	Fan,
+	Flame,
+	Leaf,
+	Lock,
+	Minus,
+	Moon,
+	Plus,
+	Power,
+	RefreshCw,
+	Settings,
+	Snowflake,
+	Sun,
+	Thermometer,
+	Wind,
 } from "lucide-react";
-import { toast } from "sonner";
+import { AnimatePresence, motion } from "motion/react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { cn } from "../../lib/utils";
-
-export type ClimateVariant = "simple" | "control";
+import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
+import { Slider } from "../ui/slider";
 
 interface AuroraClimateProps {
-    entityId: EntityName;
-    className?: string;
-    stepOverride?: number;
-    variant?: ClimateVariant;
+	entityId: EntityName;
+	className?: string;
+	stepOverride?: number;
 }
 
-// --- Haptics Helper ---
-const triggerHaptic = () => {
-    if (typeof navigator !== "undefined" && navigator.vibrate) {
-        navigator.vibrate(5);
-    }
+// --- Haptics ---
+const haptic = {
+	light: () => typeof navigator !== "undefined" && navigator.vibrate?.(10),
+	medium: () => typeof navigator !== "undefined" && navigator.vibrate?.(20),
+	success: () =>
+		typeof navigator !== "undefined" && navigator.vibrate?.([10, 30, 10]),
 };
 
-// --- Config & Helpers ---
+// --- Config ---
 const getModeConfig = (mode?: string) => {
-    switch (mode) {
-        case "heat": return { icon: Flame, color: "text-orange-400", bg: "bg-orange-400", label: "Heat", gradient: "url(#heatGradient)" };
-        case "cool": return { icon: Snowflake, color: "text-blue-400", bg: "bg-blue-400", label: "Cool", gradient: "url(#coolGradient)" };
-        case "heat_cool": return { icon: RefreshCw, color: "text-green-400", bg: "bg-green-400", label: "Auto", gradient: "url(#autoGradient)" };
-        case "fan_only": return { icon: Fan, color: "text-cyan-400", bg: "bg-cyan-400", label: "Fan", gradient: "url(#fanGradient)" };
-        case "dry": return { icon: Droplets, color: "text-purple-400", bg: "bg-purple-400", label: "Dry", gradient: "url(#dryGradient)" };
-        case "auto": return { icon: RefreshCw, color: "text-green-400", bg: "bg-green-400", label: "Auto", gradient: "url(#autoGradient)" };
-        default: return { icon: Power, color: "text-white/40", bg: "bg-white/10", label: "Off", gradient: "none" };
-    }
+	switch (mode) {
+		case "heat":
+			return {
+				icon: Flame,
+				color: "#f97316", // Orange-500
+				label: "Heating",
+				fillColor: "bg-orange-500",
+				text: "text-orange-400",
+			};
+		case "cool":
+			return {
+				icon: Snowflake,
+				color: "#06b6d4", // Cyan-500
+				label: "Cooling",
+				fillColor: "bg-cyan-500",
+				text: "text-cyan-400",
+			};
+		case "heat_cool":
+		case "auto":
+			return {
+				icon: RefreshCw,
+				color: "#10b981", // Emerald-500
+				label: "Auto",
+				fillColor: "bg-emerald-500",
+				text: "text-emerald-400",
+			};
+		case "fan_only":
+			return {
+				icon: Fan,
+				color: "#0ea5e9", // Sky-500
+				label: "Fan",
+				fillColor: "bg-sky-500",
+				text: "text-sky-400",
+			};
+		case "dry":
+			return {
+				icon: Droplets,
+				color: "#a855f7", // Purple-500
+				label: "Dry",
+				fillColor: "bg-purple-500",
+				text: "text-purple-400",
+			};
+		default:
+			return {
+				icon: Power,
+				color: "#71717a", // Zinc-400
+				label: "Off",
+				fillColor: "bg-zinc-700",
+				text: "text-zinc-500",
+			};
+	}
 };
 
-// --- Circular Thermostat (Advanced) ---
-interface CircularThermostatProps {
-    value: number;
-    highValue?: number; // For range mode
-    min?: number;
-    max?: number;
-    step?: number;
-    onChange: (val: number, type?: 'low' | 'high') => void;
-    mode?: string;
-    isDragging?: (dragging: boolean) => void;
-    size?: number;
-}
+export function AuroraClimateCard({
+	entityId,
+	className,
+	stepOverride,
+}: AuroraClimateProps) {
+	const entity = useEntity(entityId);
+	const climate = useService("climate");
+	const [open, setOpen] = useState(false);
+	const [view, setView] = useState<"controls" | "settings">("controls");
 
-const CircularThermostat = ({
-    value,
-    highValue,
-    min = 10,
-    max = 30,
-    step = 0.5,
-    onChange,
-    mode,
-    isDragging: setExternalDragging,
-    size = 280
-}: CircularThermostatProps) => {
-    const svgRef = useRef<SVGSVGElement>(null);
-    const [dragging, setDragging] = useState<'low' | 'high' | null>(null);
+	// Attributes
+	const attrs = entity.attributes;
+	const hvacMode = entity.state;
+	const hvacAction = attrs.hvac_action;
+	const humidity = attrs.current_humidity;
 
-    // Refs for event handlers to avoid re-binding
-    const paramsRef = useRef({ value, highValue, min, max, step, dragging, onChange });
-    useEffect(() => {
-        paramsRef.current = { value, highValue, min, max, step, dragging, onChange };
-    }, [value, highValue, min, max, step, dragging, onChange]);
+	const minTemp = (attrs.min_temp as number) || 7;
+	const maxTemp = (attrs.max_temp as number) || 35;
+	const step = stepOverride || (attrs.target_temp_step as number) || 0.5;
+	const currentTemp = attrs.current_temperature as number | undefined;
 
-    const lastHapticValue = useRef<number>(value);
+	const targetTemp = attrs.temperature as number;
+	const targetLow = attrs.target_temp_low as number;
+	const targetHigh = attrs.target_temp_high as number;
+	const isRangeMode =
+		hvacMode === "heat_cool" ||
+		(hvacMode === "auto" && targetLow !== undefined);
 
-    // Geometry
-    const strokeWidth = size * 0.1;
-    const center = size / 2;
-    const radius = (size - strokeWidth) / 2;
-    const startAngle = 135;
-    const endAngle = 405;
+	const supportedModes = (attrs.hvac_modes as string[]) || ["off", "heat"];
+	const fanModes = (attrs.fan_modes as string[]) || [];
+	const presetModes = (attrs.preset_modes as string[]) || [];
+	const currentFanMode = attrs.fan_mode;
+	const currentPresetMode = attrs.preset_mode;
 
-    // Helpers
-    const valueToAngle = (val: number) => {
-        const clamped = Math.max(min, Math.min(max, val));
-        const pct = (clamped - min) / (max - min);
-        return startAngle + pct * (endAngle - startAngle);
-    };
+	const config = getModeConfig(hvacMode);
+	const ModeIcon = config.icon;
+	const isActive = hvacMode !== "off";
 
-    const angleToValue = (angle: number) => {
-        let normalized = angle - startAngle;
-        if (normalized < 0) normalized += 360;
-        const totalSpan = endAngle - startAngle;
-        const pct = Math.max(0, Math.min(1, normalized / totalSpan));
-        let raw = min + pct * (max - min);
-        // Snap to step
-        const snapped = Math.round(raw / step) * step;
-        return Math.max(min, Math.min(max, snapped));
-    };
+	// --- DRAG LOGIC ---
+	const [localValue, setLocalValue] = useState<number | null>(null);
+	const [isDragging, setIsDragging] = useState(false);
+	const startDragY = useRef<number>(0);
+	const startDragVal = useRef<number>(0);
 
-    const polarToCartesian = (angleInDegrees: number) => {
-        const angleInRadians = (angleInDegrees - 90) * Math.PI / 180.0;
-        return {
-            x: center + (radius * Math.cos(angleInRadians)),
-            y: center + (radius * Math.sin(angleInRadians))
-        };
-    };
+	// To update value during drag
+	const currentDisplayValue =
+		localValue ?? (isRangeMode ? targetHigh : targetTemp || minTemp);
 
-    const describeArc = (start: number, end: number) => {
-        const startPt = polarToCartesian(end);
-        const endPt = polarToCartesian(start);
-        const largeArcFlag = end - start <= 180 ? "0" : "1";
-        return [
-            "M", startPt.x, startPt.y,
-            "A", radius, radius, 0, largeArcFlag, 0, endPt.x, endPt.y
-        ].join(" ");
-    };
+	const handleTempChange = useCallback(
+		async (val: number, type: "low" | "high" | "single" = "single") => {
+			if (isRangeMode) {
+				const newLow = type === "low" ? val : targetLow;
+				const newHigh = type === "high" ? val : targetHigh;
+				if (newLow && newHigh) {
+					await climate.setTemperature({
+						target: entityId,
+						serviceData: { target_temp_low: newLow, target_temp_high: newHigh },
+					});
+				}
+			} else {
+				await climate.setTemperature({
+					target: entityId,
+					serviceData: { temperature: val },
+				});
+			}
+		},
+		[climate, entityId, isRangeMode, targetLow, targetHigh],
+	);
 
-    // Input Handling
-    const handleInput = useCallback((clientX: number, clientY: number, isStart = false) => {
-        if (!svgRef.current) return;
-        const { value, highValue, min, max, step, dragging, onChange } = paramsRef.current;
+	const handleRangeChange = useCallback(
+		async (values: number[]) => {
+			if (values.length !== 2) return;
+			const [low, high] = values;
+			if (low !== targetLow || high !== targetHigh) {
+				await climate.setTemperature({
+					target: entityId,
+					serviceData: { target_temp_low: low, target_temp_high: high },
+				});
+			}
+		},
+		[climate, entityId, targetLow, targetHigh],
+	);
 
-        const rect = svgRef.current.getBoundingClientRect();
-        const x = clientX - rect.left - center;
-        const y = clientY - rect.top - center;
+	const handleModeChange = async (mode: string) => {
+		haptic.medium();
+		await climate.setHvacMode({
+			target: entityId,
+			serviceData: { hvac_mode: mode },
+		});
+	};
 
-        // Calculate angle
-        let angle = Math.atan2(y, x) * 180 / Math.PI;
-        angle = angle + 90;
-        if (angle < 0) angle += 360;
+	const handleFanModeChange = async (mode: string) => {
+		haptic.light();
+		await climate.setFanMode({
+			target: entityId,
+			serviceData: { fan_mode: mode },
+		});
+	};
 
-        // Gap logic
-        let relative = angle - 135;
-        if (relative < 0) relative += 360;
+	const handlePresetChange = async (mode: string) => {
+		haptic.light();
+		await climate.setPresetMode({
+			target: entityId,
+			serviceData: { preset_mode: mode },
+		});
+	};
 
-        const span = endAngle - startAngle;
+	// --- POINTER HANDLERS (Drag on Card) ---
+	const handlePointerDown = (e: React.PointerEvent) => {
+		// We start tracking, but don't claim 'dragging' yet until threshold
+		if (!isActive || isRangeMode) return; // Disable drag for off/range for simplicity initially
 
-        // If we are in the bottom gap, snap or ignore
-        if (relative > span) {
-            const distToStart = 360 - relative;
-            const distToEnd = relative - span;
-            if (distToStart > 30 && distToEnd > 30) return;
-            if (distToStart < distToEnd) relative = 0;
-            else relative = span;
-        }
+		startDragY.current = e.clientY;
+		startDragVal.current = targetTemp || minTemp;
+		setIsDragging(false);
+	};
 
-        const newValue = angleToValue(135 + relative);
+	const handlePointerMove = (e: React.PointerEvent) => {
+		if (!isActive || isRangeMode) return;
+		if (e.buttons !== 1) return;
 
-        // Determine which handle to move if Range Mode
-        let activeHandle: 'low' | 'high' = dragging || 'low';
+		const deltaY = startDragY.current - e.clientY;
 
-        if (isStart) {
-            if (highValue !== undefined) {
-                const distLow = Math.abs(newValue - value);
-                const distHigh = Math.abs(newValue - highValue);
-                activeHandle = distLow < distHigh ? 'low' : 'high';
-            } else {
-                activeHandle = 'low';
-            }
-            setDragging(activeHandle);
-        }
+		// Threshold to detect drag vs tap
+		if (!isDragging && Math.abs(deltaY) > 10) {
+			setIsDragging(true);
+			haptic.light();
+		}
 
-        // Apply constraints
-        if (activeHandle === 'low') {
-            if (highValue !== undefined && newValue >= highValue) return; // Prevent crossover
-            onChange(newValue, 'low');
-        } else {
-            if (newValue <= value) return; // Prevent crossover
-            onChange(newValue, 'high');
-        }
+		if (isDragging) {
+			e.preventDefault();
+			const pxRange = 300; // sensitivity
+			const valRange = maxTemp - minTemp;
+			const deltaVal = (deltaY / pxRange) * valRange;
 
-        // Haptics check
-        if (Math.abs(newValue - lastHapticValue.current) >= step) {
-            triggerHaptic();
-            lastHapticValue.current = newValue;
-        }
-    }, [center, endAngle, min, max, step, startAngle]); // Deps that don't change often
+			let nextVal = startDragVal.current + deltaVal;
 
-    // Event Listeners
-    useEffect(() => {
-        if (!dragging) {
-            if (setExternalDragging) setExternalDragging(false);
-            return;
-        }
-        if (setExternalDragging) setExternalDragging(true);
+			// Snap to step
+			nextVal = Math.round(nextVal / step) * step;
+			nextVal = Math.max(minTemp, Math.min(maxTemp, nextVal));
 
-        const onMove = (e: MouseEvent) => handleInput(e.clientX, e.clientY);
-        const onTouch = (e: TouchEvent) => handleInput(e.touches[0].clientX, e.touches[0].clientY);
-        const onEnd = () => setDragging(null);
+			if (nextVal !== currentDisplayValue) {
+				setLocalValue(nextVal);
+				// Haptic feedback on step change
+				if (Math.abs(nextVal - (localValue || startDragVal.current)) >= step) {
+					// Throttle haptic?
+					// haptic.light();
+				}
+			}
+		}
+	};
 
-        window.addEventListener('mousemove', onMove);
-        window.addEventListener('mouseup', onEnd);
-        window.addEventListener('touchmove', onTouch, { passive: false });
-        window.addEventListener('touchend', onEnd);
-        return () => {
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseup', onEnd);
-            window.removeEventListener('touchmove', onTouch);
-            window.removeEventListener('touchend', onEnd);
-        };
-    }, [dragging, handleInput, setExternalDragging]);
+	const handlePointerUp = (e: React.PointerEvent) => {
+		if (isDragging) {
+			if (localValue !== null) {
+				handleTempChange(localValue);
+				haptic.success();
+			}
+			setIsDragging(false);
+			setLocalValue(null);
+		} else {
+			// It was a tap
+			if (
+				!isActive ||
+				isRangeMode ||
+				Math.abs(startDragY.current - e.clientY) < 10
+			) {
+				haptic.light();
+				setOpen(true);
+			}
+		}
+	};
 
-    // Rendering Vars
-    const isRange = highValue !== undefined;
-    const lowAngle = valueToAngle(value);
-    const highAngle = isRange ? valueToAngle(highValue!) : lowAngle;
+	// Visual Fill
+	const fillPercentage = useMemo(() => {
+		if (!isActive) return 0;
+		const val =
+			localValue ?? (isRangeMode ? targetHigh : targetTemp || minTemp);
+		return Math.min(
+			100,
+			Math.max(0, ((val - minTemp) / (maxTemp - minTemp)) * 100),
+		);
+	}, [
+		isActive,
+		isRangeMode,
+		targetHigh,
+		targetTemp,
+		minTemp,
+		maxTemp,
+		localValue,
+	]);
 
-    const activeArcStart = isRange ? lowAngle : startAngle;
-    const activeArcEnd = highAngle;
+	return (
+		<>
+			<motion.div
+				layoutId={`card-${entityId}`}
+				initial={{ opacity: 0, scale: 0.96 }}
+				animate={{ opacity: 1, scale: 1 }}
+				whileTap={{ scale: 0.98 }}
+				onPointerDown={handlePointerDown}
+				onPointerMove={handlePointerMove}
+				onPointerUp={handlePointerUp}
+				onPointerLeave={handlePointerUp}
+				className={cn(
+					"group @container relative h-full w-full select-none cursor-pointer overflow-hidden touch-none",
+					"rounded-[32px] bg-zinc-950 border border-white/5",
+					className,
+				)}
+			>
+				<div className="absolute inset-0 z-0 flex flex-col justify-end">
+					{isActive && (
+						<motion.div
+							className={cn("w-full opacity-20", config.fillColor)}
+							initial={{ height: "0%" }}
+							animate={{ height: `${fillPercentage}%` }}
+							transition={
+								isDragging
+									? { duration: 0 }
+									: { type: "spring", stiffness: 50, damping: 15 }
+							}
+						/>
+					)}
+				</div>
 
-    const config = getModeConfig(mode);
+				{/* Drag Overlay Hint */}
+				<div
+					className={cn(
+						"absolute inset-0 flex items-center justify-center bg-black/20 backdrop-blur-[2px] opacity-0 transition-opacity pointer-events-none z-20",
+						isDragging && "opacity-100",
+					)}
+				>
+					<div className="flex flex-col items-center gap-2">
+						<div className="w-1 h-8 rounded-full bg-white/50" />
+						<span className="text-3xl font-bold text-white tracking-widest tabular-nums">
+							{localValue?.toFixed(1) || targetTemp}
+						</span>
+						<div className="w-1 h-8 rounded-full bg-white/50" />
+					</div>
+				</div>
 
-    const Handle = ({ angle, type }: { angle: number, type: 'low' | 'high' }) => {
-        const pos = polarToCartesian(angle);
-        return (
-            <g
-                transform={`translate(${pos.x}, ${pos.y})`}
-                className="cursor-grab active:cursor-grabbing"
-            >
-                {/* Hit Area */}
-                <circle r={strokeWidth} fill="transparent" />
-                {/* Visuals */}
-                <circle r={strokeWidth * 0.8} fill="white" fillOpacity="0.1" className="animate-pulse" />
-                <circle
-                    r={strokeWidth * 0.5}
-                    fill="white"
-                    stroke="rgba(0,0,0,0.1)"
-                    strokeWidth={1}
-                    className="shadow-[0_2px_8px_rgba(0,0,0,0.2)]"
-                />
-            </g>
-        )
-    };
+				<div className="relative z-10 w-full h-full flex flex-col p-4">
+					<div className="flex justify-between items-start pointer-events-none">
+						<ModeIcon
+							className={cn(
+								"w-6 h-6 transition-colors",
+								isActive ? config.text : "text-zinc-600",
+							)}
+						/>
+						{currentTemp && (
+							<span className="text-xs font-semibold text-zinc-500 tabular-nums">
+								{currentTemp}° <span className="text-zinc-600">IN</span>
+							</span>
+						)}
+					</div>
 
-    return (
-        <div className="relative flex items-center justify-center touch-none select-none" style={{ width: size, height: size }}>
-            <svg
-                ref={svgRef}
-                width={size}
-                height={size}
-                className="overflow-visible cursor-pointer"
-                onMouseDown={(e) => { e.stopPropagation(); handleInput(e.clientX, e.clientY, true); }}
-                onTouchStart={(e) => { e.stopPropagation(); handleInput(e.touches[0].clientX, e.touches[0].clientY, true); }}
-            >
-                <defs>
-                    <linearGradient id="heatGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#fbbf24" />
-                        <stop offset="100%" stopColor="#ef4444" />
-                    </linearGradient>
-                    <linearGradient id="coolGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#60a5fa" />
-                        <stop offset="100%" stopColor="#3b82f6" />
-                    </linearGradient>
-                    <linearGradient id="autoGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#3b82f6" />
-                        <stop offset="100%" stopColor="#ef4444" />
-                    </linearGradient>
-                    <linearGradient id="dryGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#c084fc" />
-                        <stop offset="100%" stopColor="#a855f7" />
-                    </linearGradient>
-                    <linearGradient id="fanGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#22d3ee" />
-                        <stop offset="100%" stopColor="#06b6d4" />
-                    </linearGradient>
-                </defs>
+					<div className="flex-1 flex flex-col justify-center items-center pointer-events-none">
+						<div className="flex items-start -space-x-1">
+							<span
+								className={cn(
+									"font-light tracking-tighter tabular-nums leading-none",
+									"text-5xl @[180px]:text-7xl",
+									isActive ? "text-white" : "text-zinc-600",
+								)}
+							>
+								{localValue ??
+									(isRangeMode
+										? `${targetLow}-${targetHigh}`
+										: `${targetTemp || minTemp}`)}
+							</span>
+							<span
+								className={cn(
+									"text-2xl font-light mt-1",
+									isActive ? "text-zinc-400" : "text-zinc-700",
+								)}
+							>
+								°
+							</span>
+						</div>
+						{isActive && !isRangeMode && (
+							<div className="h-1 w-8 rounded-full bg-white/10 mt-2 opacity-0 group-hover:opacity-100 transition-opacity" />
+						)}
+					</div>
 
-                {/* Background Track */}
-                <path
-                    d={describeArc(startAngle, endAngle)}
-                    fill="none"
-                    stroke="rgba(255,255,255,0.1)"
-                    strokeWidth={strokeWidth}
-                    strokeLinecap="round"
-                />
+					<div className="mt-auto pointer-events-none">
+						<div className="text-sm font-medium text-zinc-400 truncate">
+							{entity.attributes.friendly_name}
+						</div>
+					</div>
+				</div>
+			</motion.div>
 
-                {/* Active Arc */}
-                <path
-                    d={describeArc(activeArcStart, activeArcEnd)}
-                    fill="none"
-                    stroke="rgba(255,255,255,0.6)"
-                    strokeWidth={strokeWidth}
-                    strokeLinecap="round"
-                    className="transition-all duration-75 ease-out"
-                    style={{
-                        filter: 'drop-shadow(0 0 8px rgba(255,255,255,0.3))',
-                        backdropFilter: 'blur(10px)'
-                    }}
-                />
+			{/* --- INSPECTOR --- */}
+			<Dialog
+				open={open}
+				onOpenChange={(o) => {
+					if (!o) {
+						setTimeout(() => setView("controls"), 300);
+						setLocalValue(null);
+					}
+					setOpen(o);
+				}}
+			>
+				<DialogContent className="max-w-[400px] p-0 bg-[#1c1c1e]/90 border border-white/10 rounded-[36px] shadow-2xl overflow-hidden text-zinc-100">
+					<AnimatePresence mode="wait">
+						{view === "controls" && (
+							<motion.div
+								key="controls"
+								initial={{ opacity: 0, scale: 0.95 }}
+								animate={{ opacity: 1, scale: 1 }}
+								exit={{ opacity: 0, scale: 0.95 }}
+								className="flex flex-col h-full overflow-y-auto"
+							>
+								{/* Controls Header */}
+								<div className="pt-8 px-6 pb-2 text-center relative shrink-0">
+									<div className="absolute top-4 right-4">
+										<button
+											onClick={() => {
+												haptic.light();
+												setView("settings");
+											}}
+											className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"
+										>
+											<Settings className="w-5 h-5" />
+										</button>
+									</div>
 
-                {/* Handles */}
-                <Handle angle={lowAngle} type="low" />
-                {isRange && <Handle angle={highAngle} type="high" />}
-            </svg>
+									<div className="mx-auto w-24 h-24 rounded-full flex items-center justify-center bg-white/5 border border-white/10 shadow-2xl mb-6">
+										<ModeIcon
+											className={cn(
+												"w-10 h-10 transition-colors",
+												isActive ? config.text : "text-zinc-600",
+											)}
+										/>
+									</div>
 
-            {/* Center Display */}
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                {isRange ? (
-                    <div className="flex items-center gap-1">
-                        <span className="font-light text-white/80 tracking-tighter" style={{ fontSize: size * 0.12 }}>{Math.round(value)}</span>
-                        <span className="text-white/20">-</span>
-                        <span className="font-light text-white/80 tracking-tighter" style={{ fontSize: size * 0.12 }}>{Math.round(highValue!)}</span>
-                    </div>
-                ) : (
-                    <span className="font-light tracking-tighter text-white" style={{ fontSize: size * 0.25 }}>
-                        {Math.round(value)}°
-                    </span>
-                )}
-                <span className="text-white/40 font-medium uppercase tracking-widest mt-1" style={{ fontSize: size * 0.05 }}>
-                    {mode === 'heat_cool' ? 'Auto' : config.label}
-                </span>
-            </div>
-        </div>
-    );
-};
+									<DialogTitle className="text-2xl font-semibold tracking-tight mb-1">
+										{entity.attributes.friendly_name}
+									</DialogTitle>
 
-// --- Main Card Component ---
+									{/* Status Row */}
+									<div className="flex items-center justify-center gap-3 mt-2">
+										{currentTemp && (
+											<div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/5">
+												<Thermometer className="w-3.5 h-3.5 text-zinc-400" />
+												<span className="text-xs font-medium text-zinc-200">
+													{currentTemp}°
+												</span>
+											</div>
+										)}
+										{humidity !== undefined && (
+											<div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/5">
+												<Droplets className="w-3.5 h-3.5 text-blue-400" />
+												<span className="text-xs font-medium text-zinc-200">
+													{humidity}%
+												</span>
+											</div>
+										)}
+										{hvacAction &&
+											hvacAction !== "idle" &&
+											hvacAction !== "off" && (
+												<div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/5">
+													<Activity
+														className={cn("w-3.5 h-3.5", config.text)}
+													/>
+													<span
+														className={cn(
+															"text-xs font-medium capitalize",
+															config.text,
+														)}
+													>
+														{hvacAction}
+													</span>
+												</div>
+											)}
+									</div>
+								</div>
 
-export function AuroraClimateCard({ entityId, className, stepOverride, variant = "simple" }: AuroraClimateProps) {
-    const entity = useEntity(entityId);
-    const climate = useService("climate");
-    const [open, setOpen] = useState(false);
+								{/* Main Controls Section */}
+								<div className="px-6 mt-6 space-y-8 pb-6 shrink-0">
+									{/* Modes */}
+									<div className="grid grid-cols-4 gap-2">
+										{supportedModes.slice(0, 4).map((m) => {
+											const mConfig = getModeConfig(m);
+											const MIcon = mConfig.icon;
+											const isActiveMode = hvacMode === m;
+											return (
+												<button
+													key={m}
+													onClick={() => handleModeChange(m)}
+													className={cn(
+														"flex flex-col items-center gap-2 p-3 rounded-2xl border transition-all active:scale-95",
+														isActiveMode
+															? "bg-white text-black border-white shadow-lg"
+															: "bg-white/5 border-white/5 text-zinc-500 hover:bg-white/10",
+													)}
+												>
+													<MIcon className="w-5 h-5" />
+													<span className="text-[10px] font-bold uppercase">
+														{mConfig.label.split(" ")[0]}
+													</span>
+												</button>
+											);
+										})}
+									</div>
 
-    // Attributes
-    const attrs = entity.attributes;
-    const hvacMode = entity.state;
-    const minTemp = attrs.min_temp as number || 7;
-    const maxTemp = attrs.max_temp as number || 35;
-    const step = stepOverride || (attrs.target_temp_step as number) || 0.5;
-    const currentTemp = attrs.current_temperature as number | undefined;
+									{isActive && (
+										<div className="space-y-4">
+											{isRangeMode ? (
+												<div className="space-y-6">
+													<div className="space-y-4">
+														<div className="flex justify-between text-xs font-bold text-zinc-500 uppercase">
+															<span>Range</span>
+															<span className="text-white">
+																{targetLow}° - {targetHigh}°
+															</span>
+														</div>
+														<Slider
+															value={[targetLow, targetHigh]}
+															min={minTemp}
+															max={maxTemp}
+															step={step}
+															minStepsBetweenThumbs={2}
+															onValueChange={handleRangeChange}
+															className="py-4"
+														/>
+													</div>
+												</div>
+											) : (
+												<div className="space-y-6">
+													<div className="flex justify-between text-xs font-bold text-zinc-500 uppercase">
+														<span>Target</span>
+														<span className="text-white">{targetTemp}°</span>
+													</div>
 
-    // Target Temp Logic
-    const targetTemp = attrs.temperature as number;
-    const targetLow = attrs.target_temp_low as number;
-    const targetHigh = attrs.target_temp_high as number;
+													<Slider
+														value={[targetTemp || minTemp]}
+														min={minTemp}
+														max={maxTemp}
+														step={step}
+														onValueChange={(vals) => handleTempChange(vals[0])}
+														className="py-4"
+													/>
 
-    // Feature Detection
-    const supportedModes = (attrs.hvac_modes as string[]) || ['off', 'heat'];
-    const fanModes = (attrs.fan_modes as string[]) || [];
+													{/* Plus/Minus Buttons (AuroraNumberCard style) */}
+													<div className="grid grid-cols-2 gap-3">
+														<button
+															onClick={() =>
+																handleTempChange(
+																	Math.max(
+																		minTemp,
+																		(targetTemp || minTemp) - step,
+																	),
+																)
+															}
+															className="h-12 rounded-xl bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-300 border border-white/5 active:scale-95 transition-all"
+														>
+															<Minus className="w-5 h-5" />
+														</button>
+														<button
+															onClick={() =>
+																handleTempChange(
+																	Math.min(
+																		maxTemp,
+																		(targetTemp || minTemp) + step,
+																	),
+																)
+															}
+															className="h-12 rounded-xl bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-300 border border-white/5 active:scale-95 transition-all"
+														>
+															<Plus className="w-5 h-5" />
+														</button>
+													</div>
+												</div>
+											)}
+										</div>
+									)}
+								</div>
+							</motion.div>
+						)}
 
-    const isRangeMode = hvacMode === 'heat_cool' || (hvacMode === 'auto' && targetLow !== undefined);
-    const isActive = hvacMode !== 'off';
+						{view === "settings" && (
+							<motion.div
+								key="settings"
+								initial={{ opacity: 0, x: 20 }}
+								animate={{ opacity: 1, x: 0 }}
+								exit={{ opacity: 0, x: 20 }}
+								className="flex flex-col h-full bg-zinc-950/50"
+							>
+								<div className="pt-6 px-6 pb-4 flex items-center gap-3 border-b border-white/5">
+									<button
+										onClick={() => {
+											haptic.light();
+											setView("controls");
+										}}
+										className="p-2 -ml-2 rounded-full hover:bg-white/5 text-zinc-400 hover:text-white transition-colors"
+									>
+										<ChevronLeft className="w-5 h-5" />
+									</button>
+									<h2 className="text-lg font-semibold">Options</h2>
+								</div>
 
-    // Handlers
-    const handleTempChange = useCallback(async (val: number, type: 'low' | 'high' = 'low') => {
-        if (isRangeMode) {
-            const newLow = type === 'low' ? val : targetLow;
-            const newHigh = type === 'high' ? val : targetHigh;
-            if (newLow && newHigh) {
-                await climate.setTemperature({
-                    target: entityId,
-                    serviceData: { target_temp_low: newLow, target_temp_high: newHigh }
-                });
-            }
-        } else {
-            await climate.setTemperature({
-                target: entityId,
-                serviceData: { temperature: val }
-            });
-        }
-    }, [climate, entityId, isRangeMode, targetLow, targetHigh]);
+								<div className="flex-1 overflow-y-auto p-6 space-y-8">
+									{/* Fan Modes */}
+									{fanModes.length > 0 && (
+										<div className="space-y-4">
+											<div className="flex items-center gap-2 text-xs font-bold text-zinc-500 uppercase tracking-widest">
+												<Wind className="w-3.5 h-3.5" /> Fan Speed
+											</div>
+											<div className="grid grid-cols-3 gap-2">
+												{fanModes.map((mode) => (
+													<button
+														key={mode}
+														onClick={() => handleFanModeChange(mode)}
+														className={cn(
+															"px-3 py-3 rounded-xl text-xs font-semibold capitalize border transition-all",
+															currentFanMode === mode
+																? "bg-white text-black border-white"
+																: "bg-white/5 border-white/5 text-zinc-400 hover:bg-white/10",
+														)}
+													>
+														{mode}
+													</button>
+												))}
+											</div>
+										</div>
+									)}
 
-    const handleModeChange = async (mode: string) => {
-        triggerHaptic();
-        try {
-            await climate.setHvacMode({ target: entityId, serviceData: { hvac_mode: mode } });
-        } catch (e) { toast.error("Command failed"); }
-    };
+									{/* Presets */}
+									{presetModes.length > 0 && (
+										<div className="space-y-4">
+											<div className="flex items-center gap-2 text-xs font-bold text-zinc-500 uppercase tracking-widest">
+												<Leaf className="w-3.5 h-3.5" /> Presets
+											</div>
+											<div className="flex flex-wrap gap-2">
+												{presetModes.map((mode) => (
+													<button
+														key={mode}
+														onClick={() => handlePresetChange(mode)}
+														className={cn(
+															"px-4 py-2 rounded-full text-xs font-semibold capitalize border transition-all flex items-center gap-2",
+															currentPresetMode === mode
+																? "bg-emerald-500/20 border-emerald-500/50 text-emerald-200"
+																: "bg-white/5 border-white/5 text-zinc-400 hover:bg-white/10",
+														)}
+													>
+														{mode === "eco" && <Leaf className="w-3 h-3" />}
+														{mode === "sleep" && <Moon className="w-3 h-3" />}
+														{mode === "comfort" && <Sun className="w-3 h-3" />}
+														{mode}
+													</button>
+												))}
+											</div>
+										</div>
+									)}
 
-    const handleFanChange = async () => {
-        triggerHaptic();
-        if (!fanModes.length) return;
-        const current = attrs.fan_mode as string;
-        const idx = fanModes.indexOf(current);
-        const next = fanModes[(idx + 1) % fanModes.length];
-        try {
-            await climate.setFanMode({ target: entityId, serviceData: { fan_mode: next } });
-            toast.info(`Fan: ${next}`);
-        } catch (e) { toast.error("Failed to set fan"); }
-    };
-
-    const config = getModeConfig(hvacMode);
-    const Icon = config.icon;
-
-    const renderCardContent = () => {
-        // 1. Simple Variant (1x1) - Just the Dial (Scaled Down)
-        if (variant === "simple") {
-            return (
-                <AuroraCard
-                    onClick={() => setOpen(true)}
-                    className={cn(
-                        "flex flex-col justify-between p-0 relative overflow-hidden cursor-pointer h-full",
-                        "rounded-[24px] bg-zinc-900/40 backdrop-blur-3xl",
-                        "ring-1 ring-white/10 ring-inset border border-white/5",
-                        "shadow-xl shadow-black/20 hover:bg-zinc-900/50",
-                        "@container",
-                        className
-                    )}
-                >
-                    {/* Glow */}
-                    {isActive && (
-                        <div className={cn("absolute inset-0 opacity-20 blur-[60px] pointer-events-none", config.bg)} />
-                    )}
-
-                    {/* Dial - Centered and responsive */}
-                    <div className="relative z-10 flex-1 flex items-center justify-center p-4">
-                        <div className="w-full h-full max-w-[140px] max-h-[140px] @[200px]:max-w-[120px] @[200px]:max-h-[120px]">
-                            <CircularThermostat
-                                value={isRangeMode ? targetLow : (targetTemp || minTemp)}
-                                highValue={isRangeMode ? targetHigh : undefined}
-                                min={minTemp}
-                                max={maxTemp}
-                                step={step}
-                                onChange={handleTempChange}
-                                mode={hvacMode}
-                                size={120}
-                            />
-                        </div>
-                    </div>
-
-                    {/* Status Icon Overlay (Top Right) */}
-                    <div className="absolute top-3 right-3 p-1.5 rounded-full bg-white/10 backdrop-blur-md ring-1 ring-white/10">
-                        <Icon className={cn("w-3 h-3 text-white", isActive && "animate-pulse")} />
-                    </div>
-                </AuroraCard>
-            );
-        }
-
-        // 2. Control Variant (2x1) - Dial + Side Controls
-        if (variant === "control") {
-            return (
-                <AuroraCard className={cn("flex flex-row items-center p-4 gap-4 relative overflow-hidden h-full @container", className)}>
-                    {/* Left: Dial */}
-                    <div className="relative shrink-0 w-[120px] h-[120px]">
-                        {isActive && (
-                            <div className={cn("absolute inset-0 opacity-20 blur-[40px] pointer-events-none", config.bg)} />
-                        )}
-                        <CircularThermostat
-                            value={isRangeMode ? targetLow : (targetTemp || minTemp)}
-                            highValue={isRangeMode ? targetHigh : undefined}
-                            min={minTemp}
-                            max={maxTemp}
-                            step={step}
-                            onChange={handleTempChange}
-                            mode={hvacMode}
-                            size={120}
-                        />
-                    </div>
-
-                    {/* Right: Controls */}
-                    <div className="flex-1 flex flex-col justify-center gap-3 z-10 min-w-0">
-                        {/* Status Text */}
-                        <div className="flex flex-col">
-                            <span className="text-lg font-semibold text-white truncate">{entity.attributes.friendly_name}</span>
-                            <div className="flex items-center gap-2 text-xs text-white/60">
-                                <span className="capitalize">{hvacMode}</span>
-                                {currentTemp && <span>• Currently {currentTemp}°</span>}
-                            </div>
-                        </div>
-
-                        {/* Mode Toggles */}
-                        <div className="flex gap-2 flex-wrap">
-                            {supportedModes.slice(0, 3).map(m => { // Limit to 3 for space
-                                const isActiveMode = hvacMode === m;
-                                const mConfig = getModeConfig(m);
-                                const MIcon = mConfig.icon;
-                                return (
-                                    <button
-                                        key={m}
-                                        onClick={() => handleModeChange(m)}
-                                        className={cn(
-                                            "p-2 rounded-lg transition-colors flex items-center justify-center",
-                                            isActiveMode ? "bg-white text-black shadow-md" : "bg-white/10 text-white hover:bg-white/20"
-                                        )}
-                                    >
-                                        <MIcon className="w-4 h-4" />
-                                    </button>
-                                )
-                            })}
-                        </div>
-
-                        {/* Fan Toggle */}
-                        {fanModes.length > 0 && (
-                            <button
-                                onClick={handleFanChange}
-                                className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors text-xs text-white font-medium w-fit"
-                            >
-                                <Fan className={cn("w-3 h-3", attrs.fan_mode !== 'auto' && "animate-spin-slow")} />
-                                {attrs.fan_mode || 'Fan'}
-                            </button>
-                        )}
-                    </div>
-                </AuroraCard>
-            );
-        }
-        return null;
-    };
-
-    return (
-        <>
-            {renderCardContent()}
-
-            {/* Full Inspector Dialog */}
-            <Dialog open={open} onOpenChange={setOpen}>
-                <DialogContent className="bg-zinc-900/95 backdrop-blur-3xl border-white/10 shadow-2xl sm:max-w-[480px] sm:rounded-[28px] p-0 overflow-hidden">
-                    <DialogHeader className="sr-only">
-                        <DialogTitle>Climate Control</DialogTitle>
-                    </DialogHeader>
-
-                    {/* Header */}
-                    <div className="relative pt-8 pb-6 px-6 flex flex-col items-center justify-center bg-gradient-to-b from-white/5 to-transparent">
-                        <div className={cn("w-20 h-20 rounded-full flex items-center justify-center mb-4 ring-1 ring-white/20 shadow-xl", config.bg)}>
-                            <Icon className="w-10 h-10 text-white" />
-                        </div>
-                        <div className="text-2xl font-semibold text-white tracking-tight">{entity.attributes.friendly_name}</div>
-                        <div className="text-zinc-400 text-sm mt-1 capitalize flex items-center gap-2">
-                            {currentTemp && <span className="flex items-center gap-1"><Thermometer className="w-3 h-3" /> {currentTemp}° Inside</span>}
-                        </div>
-                    </div>
-
-                    {/* Main Control */}
-                    <div className="flex flex-col items-center justify-center py-6">
-                        <CircularThermostat
-                            value={isRangeMode ? targetLow : (targetTemp || minTemp)}
-                            highValue={isRangeMode ? targetHigh : undefined}
-                            min={minTemp}
-                            max={maxTemp}
-                            step={step}
-                            onChange={handleTempChange}
-                            mode={hvacMode}
-                            size={280}
-                        />
-                    </div>
-
-                    {/* Mode Grid */}
-                    <div className="grid grid-cols-4 gap-2 px-6 pb-8">
-                        {supportedModes.map(m => {
-                            const isActiveMode = hvacMode === m;
-                            const mConfig = getModeConfig(m);
-                            const MIcon = mConfig.icon;
-                            return (
-                                <button
-                                    key={m}
-                                    onClick={() => handleModeChange(m)}
-                                    className={cn(
-                                        "flex flex-col items-center gap-2 p-3 rounded-2xl transition-all",
-                                        isActiveMode ? "bg-white text-black shadow-lg scale-105" : "bg-white/5 text-zinc-400 hover:bg-white/10"
-                                    )}
-                                >
-                                    <MIcon className="w-6 h-6" />
-                                    <span className="text-[10px] font-bold uppercase tracking-wider">{mConfig.label}</span>
-                                </button>
-                            )
-                        })}
-                    </div>
-                </DialogContent>
-            </Dialog>
-        </>
-    );
+									{/* Advanced */}
+									<div className="space-y-3 pt-2 border-t border-white/5">
+										<div className="flex items-center justify-between p-3 rounded-xl hover:bg-white/5 transition-colors cursor-pointer">
+											<span className="text-sm font-medium text-zinc-300">
+												Child Lock
+											</span>
+											<Lock className="w-4 h-4 text-zinc-500" />
+										</div>
+										<div className="flex items-center justify-between p-3 rounded-xl hover:bg-white/5 transition-colors cursor-pointer">
+											<span className="text-sm font-medium text-zinc-300">
+												Calibration
+											</span>
+											<span className="text-xs font-bold bg-white/10 px-2 py-1 rounded text-zinc-400">
+												0.0°
+											</span>
+										</div>
+									</div>
+								</div>
+							</motion.div>
+						)}
+					</AnimatePresence>
+				</DialogContent>
+			</Dialog>
+		</>
+	);
 }

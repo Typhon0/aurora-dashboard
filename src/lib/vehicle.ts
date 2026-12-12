@@ -142,3 +142,43 @@ export function resolveVehicleSnapshot(
 
 	return snapshot;
 }
+
+const entityDomain = (entity: HassEntity) =>
+	entity.entity_id.split(".")[0] ?? "";
+
+const entitySlug = (entity: HassEntity) => entity.entity_id.split(".")[1] ?? "";
+
+/**
+ * A vehicle is the only device that exposes a lock, a cover and a climate
+ * entity under one slug. The car card groups those parts, so the room sections
+ * must not repeat them as unrelated tiles.
+ */
+export function findVehicleStems(entities: HassEntity[]): string[] {
+	const stems: string[] = [];
+	for (const lock of entities) {
+		if (entityDomain(lock) !== "lock") continue;
+		const slug = entitySlug(lock);
+		if (!slug.endsWith("_lock")) continue;
+		const stem = slug.slice(0, -"_lock".length);
+		if (!stem) continue;
+		const shares = (domain: string) =>
+			entities.some(
+				(entity) =>
+					entityDomain(entity) === domain && entitySlug(entity).includes(stem),
+			);
+		if (shares("cover") && shares("climate")) stems.push(stem);
+	}
+	return stems;
+}
+
+export function vehicleEntityIds(entities: HassEntity[]): Set<string> {
+	const stems = findVehicleStems(entities);
+	if (stems.length === 0) return new Set();
+	return new Set(
+		entities
+			.filter((entity) =>
+				stems.some((stem) => entitySlug(entity).includes(stem)),
+			)
+			.map((entity) => entity.entity_id),
+	);
+}

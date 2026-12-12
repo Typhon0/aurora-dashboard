@@ -91,6 +91,9 @@ export function normalizeCards(raw: unknown): CardConfig[] {
 			entityId: entry.entityId,
 			size: isCardSize(entry.size) ? entry.size : "widget",
 			...(typeof entry.title === "string" ? { title: entry.title } : {}),
+			...(typeof entry.subtitle === "string"
+				? { subtitle: entry.subtitle }
+				: {}),
 			...(stringList(entry.entityIds)
 				? { entityIds: stringList(entry.entityIds) }
 				: {}),

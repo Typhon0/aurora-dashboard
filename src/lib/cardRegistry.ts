@@ -75,6 +75,7 @@ export interface CardConfig {
 	entityIds?: string[];
 	relatedEntityIds?: string[];
 	title?: string;
+	subtitle?: string;
 	size: CardSize;
 }
 
@@ -300,11 +301,11 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 	},
 	{
 		type: "area",
-		label: "Area Summary",
+		label: "Room",
 		icon: LayoutGrid,
 		domain: "*",
 		selectionMode: "multi",
-		defaultSize: "feature",
+		defaultSize: "bigsquare",
 	},
 	{
 		type: "family",

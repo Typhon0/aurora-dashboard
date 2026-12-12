@@ -5,6 +5,8 @@ import {
 	type CardSize,
 	type CardType,
 } from "./cardRegistry";
+import { groupByRoom, isMeaningfulName } from "./rooms";
+import { findVehicleStems } from "./vehicle";
 
 const SIZE_BY_TYPE = new Map<CardType, CardSize>(
 	CARD_REGISTRY.map((entry) => [entry.type, entry.defaultSize]),
@@ -16,11 +18,10 @@ const DEFAULT_MAX_CARDS = 28;
 const CAPS = {
 	weather: 1,
 	alarm: 1,
-	family: 1,
+	lock: 1,
 	camera: 2,
 	climate: 2,
 	light: 5,
-	lock: 2,
 	cover: 2,
 	calendar: 1,
 	media_player: 2,
@@ -40,16 +41,6 @@ const SENSOR_CLASSES = [
 ] as const;
 
 const BINARY_CLASSES = ["door", "smoke", "motion", "window", "garage_door"];
-
-/**
- * Auto-generated names carry no meaning on a dashboard: bare UUIDs from
- * integrations that never set a name, and the Zigbee scene/switch entities
- * (`"Lumière buffet" Switch 1:OFF`).
- */
-const JUNK_NAMES = [
-	/^[0-9a-f]{8}[-_][0-9a-f]{4,}$/i,
-	/\b(?:scene|switch)\s+\d+(?::(?:on|off))?$/i,
-];
 
 /** Appliance climate zones (fridge, freezer) are not room thermostats. */
 const APPLIANCE_CLIMATE = /refrigerat|fridge|freezer|congel/i;
@@ -84,35 +75,6 @@ const deviceClass = (entity: HassEntity): string => {
 	return typeof value === "string" ? value : "";
 };
 
-const usableName = (entity: HassEntity): boolean => {
-	const name = friendlyName(entity);
-	if (!name || name === entity.entity_id) return false;
-	return !JUNK_NAMES.some((pattern) => pattern.test(name));
-};
-
-/**
- * A vehicle is the only device that exposes a lock, a cover and a climate
- * entity under one slug. Detecting it by that signature keeps the car's parts
- * together instead of sprinkling six unrelated tiles through the grid.
- */
-function vehicleStems(all: HassEntity[]): string[] {
-	const stems: string[] = [];
-	for (const lock of all) {
-		if (entityDomain(lock) !== "lock") continue;
-		const slug = entitySlug(lock);
-		if (!slug.endsWith("_lock")) continue;
-		const stem = slug.slice(0, -"_lock".length);
-		if (!stem) continue;
-		const shares = (domain: string) =>
-			all.some(
-				(entity) =>
-					entityDomain(entity) === domain && entitySlug(entity).includes(stem),
-			);
-		if (shares("cover") && shares("climate")) stems.push(stem);
-	}
-	return stems;
-}
-
 function makeCard(
 	entity: HassEntity,
 	type: CardType,
@@ -130,9 +92,11 @@ function makeCard(
 }
 
 /**
- * Turns the live entity store into a first dashboard: the appliances that make
- * up the house, then the sensors that carry information. Deterministic for a
- * given entity set, capped so a house with 800 sensors still gets one screen.
+ * Turns the live entity store into a first dashboard. A home with recognisable
+ * rooms gets one section per room, the way a wall tablet is usually laid out;
+ * anything else falls back to one card per appliance plus headline sensors.
+ * Deterministic for a given entity set, capped so 800 sensors still fit one
+ * screen.
  */
 export function buildDashboardFromEntities(
 	entities: Record<string, HassEntity>,
@@ -141,7 +105,7 @@ export function buildDashboardFromEntities(
 	const all = Object.values(entities).sort((a, b) =>
 		a.entity_id.localeCompare(b.entity_id),
 	);
-	const stems = vehicleStems(all);
+	const stems = findVehicleStems(all);
 	const vehicleIds = new Set(
 		all
 			.filter((entity) =>
@@ -155,7 +119,7 @@ export function buildDashboardFromEntities(
 			(entity) =>
 				entityDomain(entity) === domain &&
 				!vehicleIds.has(entity.entity_id) &&
-				usableName(entity) &&
+				isMeaningfulName(entity) &&
 				!(domain === "climate" && APPLIANCE_CLIMATE.test(entity.entity_id)),
 		);
 
@@ -183,15 +147,19 @@ export function buildDashboardFromEntities(
 
 	take("weather", "weather", CAPS.weather);
 	take("alarm_control_panel", "alarm", CAPS.alarm);
+	take("lock", "lock", CAPS.lock);
 
-	const people = byDomain("person");
-	if (people.length > 0) {
-		push(
-			makeCard(people[0], "family", {
-				title: "Family",
-				entityIds: people.map((person) => person.entity_id),
-			}),
-		);
+	const rooms = groupByRoom(entities);
+	for (const room of rooms) {
+		push({
+			id: `area-${room.key}`,
+			type: "area",
+			entityId: room.entityIds[0] ?? "",
+			entityIds: room.entityIds,
+			title: room.name,
+			subtitle: room.subtitle,
+			size: SIZE_BY_TYPE.get("area") ?? "bigsquare",
+		});
 	}
 
 	const [vehicleStem] = stems;
@@ -222,48 +190,54 @@ export function buildDashboardFromEntities(
 	}
 
 	take("camera", "camera", CAPS.camera);
-	take("climate", "climate", CAPS.climate);
-	take("light", "light", CAPS.light);
-	take("lock", "lock", CAPS.lock);
-	take("cover", "cover", CAPS.cover);
-	take("calendar", "calendar", CAPS.calendar);
 
-	for (const [wantedClass, cap] of SENSOR_CLASSES) {
-		let taken = 0;
-		for (const entity of byDomain("sensor")) {
-			if (taken >= cap) break;
-			if (deviceClass(entity) !== wantedClass || !numeric(entity)) continue;
-			if (used.has(`sensor-${entity.entity_id.replace(".", "-")}`)) continue;
-			push(makeCard(entity, "sensor"));
-			taken += 1;
+	// A house without room names in its entities still deserves a dashboard.
+	if (rooms.length < 2) {
+		take("climate", "climate", CAPS.climate);
+		take("light", "light", CAPS.light);
+		take("cover", "cover", CAPS.cover);
+		take("calendar", "calendar", CAPS.calendar);
+
+		for (const [wantedClass, cap] of SENSOR_CLASSES) {
+			let taken = 0;
+			for (const entity of byDomain("sensor")) {
+				if (taken >= cap) break;
+				if (deviceClass(entity) !== wantedClass || !numeric(entity)) continue;
+				if (used.has(`sensor-${entity.entity_id.replace(".", "-")}`)) continue;
+				push(makeCard(entity, "sensor"));
+				taken += 1;
+			}
 		}
+
+		let binaryTaken = 0;
+		for (const wantedClass of BINARY_CLASSES) {
+			for (const entity of byDomain("binary_sensor")) {
+				if (binaryTaken >= CAPS.binary_sensor) break;
+				if (deviceClass(entity) !== wantedClass) continue;
+				const before = cards.length;
+				push(makeCard(entity, "binary_sensor"));
+				if (cards.length > before) binaryTaken += 1;
+			}
+		}
+
+		take("media_player", "media_player", CAPS.media_player);
+
+		// Switches are numerous and often diagnostic; keep the named plugs/pumps.
+		const switchPattern =
+			/prise|plug|socket|pump|pompe|ventil|radiator|charge/i;
+		for (const entity of byDomain("switch")) {
+			if (
+				cards.filter((card) => card.type === "switch").length >= CAPS.switch
+			) {
+				break;
+			}
+			if (switchPattern.test(entity.entity_id)) {
+				push(makeCard(entity, "switch"));
+			}
+		}
+
+		take("scene", "scene", CAPS.scene);
 	}
-
-	let binaryTaken = 0;
-	for (const wantedClass of BINARY_CLASSES) {
-		for (const entity of byDomain("binary_sensor")) {
-			if (binaryTaken >= CAPS.binary_sensor) break;
-			if (deviceClass(entity) !== wantedClass) continue;
-			const before = cards.length;
-			push(makeCard(entity, "binary_sensor"));
-			if (cards.length > before) binaryTaken += 1;
-		}
-	}
-
-	take("media_player", "media_player", CAPS.media_player);
-
-	// Switches are numerous and often diagnostic; keep the named plugs/pumps.
-	const switchPattern = /prise|plug|socket|pump|pompe|ventil|radiator|charge/i;
-	for (const entity of byDomain("switch")) {
-		if (cards.filter((card) => card.type === "switch").length >= CAPS.switch) {
-			break;
-		}
-		if (switchPattern.test(entity.entity_id)) {
-			push(makeCard(entity, "switch"));
-		}
-	}
-
-	take("scene", "scene", CAPS.scene);
 
 	return cards.slice(0, maxCards);
 }

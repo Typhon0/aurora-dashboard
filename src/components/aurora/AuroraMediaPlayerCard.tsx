@@ -16,7 +16,7 @@ import { brandIcon } from "../../lib/entityIcon";
 import { cn } from "../../lib/utils";
 import { Card } from "../ui/card";
 
-export type MediaPlayerVariant = "compact" | "wide" | "immersive";
+export type MediaPlayerVariant = "compact" | "wide" | "immersive" | "tile";
 
 interface AuroraMediaPlayerCardProps {
 	entityId: EntityName;
@@ -109,6 +109,70 @@ export function AuroraMediaPlayerCard({
 
 	// --- Layouts ---
 
+	// 0. Tile (~206×218) - a room cell: artwork, source, what's playing
+	if (variant === "tile") {
+		return (
+			<Card
+				onClick={playPause}
+				className={cn(
+					"relative overflow-hidden border-0 h-full flex flex-col justify-between gap-0 p-3 cursor-pointer",
+					className,
+				)}
+			>
+				{/* Artwork, or the gradient the wall already knows */}
+				<div className="absolute inset-0 bg-zinc-900">
+					{entityPicture ? (
+						<>
+							<img
+								src={entityPicture}
+								alt={mediaTitle}
+								className="h-full w-full object-cover"
+							/>
+							<div className="absolute inset-0 bg-black/45" />
+						</>
+					) : (
+						<div className="h-full w-full bg-gradient-to-br from-indigo-900 to-purple-900">
+							<div className="flex h-full w-full items-center justify-center">
+								<MediaIcon className="w-16 h-16 text-white/10" />
+							</div>
+						</div>
+					)}
+				</div>
+
+				<div className="relative flex items-start justify-between gap-2">
+					<span className="flex min-w-0 items-center gap-1.5 rounded-md bg-black/40 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-white/70">
+						<AppIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
+						<span className="truncate">
+							{brand.label ||
+								appName ||
+								String(entity.attributes.source ?? "") ||
+								"Media"}
+						</span>
+					</span>
+					<button
+						type="button"
+						aria-label={isPlaying ? "Pause" : "Play"}
+						onClick={playPause}
+						className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/20 ring-inset transition-colors hover:bg-white/25"
+					>
+						{isPlaying ? (
+							<Pause className="h-4 w-4" fill="currentColor" />
+						) : (
+							<Play className="ml-0.5 h-4 w-4" fill="currentColor" />
+						)}
+					</button>
+				</div>
+
+				<div className="relative min-w-0">
+					<div className="truncate text-sm font-semibold text-white">
+						{mediaTitle}
+					</div>
+					<div className="truncate text-xs text-white/60">{getSubtitle()}</div>
+				</div>
+			</Card>
+		);
+	}
+
 	// 1. Compact (1x1)
 	if (variant === "compact") {
 		return (
@@ -125,7 +189,7 @@ export function AuroraMediaPlayerCard({
 						<img
 							src={entityPicture}
 							alt="Cover"
-							className="w-full h-full object-cover blur-md scale-110 opacity-60"
+							className="w-full h-full object-cover scale-110 opacity-35"
 						/>
 					) : (
 						<div className="w-full h-full bg-zinc-800" />

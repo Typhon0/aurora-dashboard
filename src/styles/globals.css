@@ -414,14 +414,23 @@ html[data-perf="on"] [class*="bg-zinc-900/40"][class*="backdrop-blur"] {
 		0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
-/* Wall kiosk: lock global viewport so Radix's scroll-lock can never reflow
-   the grid and a stray touch drag can never bounce the viewport. */
-html,
-body {
+/* Wall kiosk: keep the window locked so a stray touch drag cannot bounce it,
+   but let the body scroll. The dashboard is taller than the viewport, and a
+   locked body left the wall no way to reach the cards below the fold. */
+html {
 	overflow: hidden;
+	overscroll-behavior: none;
+}
+
+body {
+	height: 100dvh;
+	overflow-x: hidden;
+	overflow-y: auto;
 	overscroll-behavior: none;
 	touch-action: manipulation;
 	-webkit-tap-highlight-color: transparent;
+	/* A dialog locking the body must not shift the grid sideways. */
+	scrollbar-gutter: stable;
 }
 
 /* Twenty cards fading in on mount means twenty extra composited layers. */

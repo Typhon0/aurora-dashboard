@@ -29,7 +29,7 @@ import {
 } from "three";
 import { usePerformanceMode } from "../../lib/performance-profile";
 import { cn } from "../../lib/utils";
-import { resolveVehicleSnapshot } from "../../lib/vehicle";
+import { getVehicleSignature, resolveVehicleSnapshot } from "../../lib/vehicle";
 
 // --- Haptics ---
 const hapticSuccess = () => {
@@ -293,21 +293,24 @@ export const AuroraCarView = ({
 	relatedEntityIds,
 }: AuroraCarViewProps) => {
 	const [isDrawerOpen, setDrawerOpen] = useState(false);
-	const perfMode = usePerformanceMode();
+	const { enabled: perfMode } = usePerformanceMode();
 	const lockService = useService("lock");
-	const entities = useStore((s) => s.entities);
-
-	const snapshot = useMemo(
-		() =>
-			vehicleEntityId
-				? resolveVehicleSnapshot(
-						entities ?? {},
-						vehicleEntityId,
-						relatedEntityIds,
-					)
-				: undefined,
-		[entities, vehicleEntityId, relatedEntityIds],
+	const vehicleSig = useStore((s) =>
+		vehicleEntityId
+			? getVehicleSignature(s.entities, vehicleEntityId, relatedEntityIds)
+			: "",
 	);
+
+	const snapshot = useMemo(() => {
+		void vehicleSig;
+		return vehicleEntityId
+			? resolveVehicleSnapshot(
+					useStore.getState().entities ?? {},
+					vehicleEntityId,
+					relatedEntityIds,
+				)
+			: undefined;
+	}, [vehicleSig, vehicleEntityId, relatedEntityIds]);
 
 	const toggleLock = async () => {
 		if (!snapshot?.lockEntityId) return;
@@ -356,7 +359,7 @@ export const AuroraCarView = ({
 			}}
 		>
 			{/* --- HEADER --- */}
-			<div className="absolute top-0 left-0 w-full h-24 z-40 flex items-start justify-between p-8 pointer-events-none">
+			<div className="absolute top-0 left-0 w-full h-24 z-40 flex items-start justify-between gap-3 p-4 sm:p-8 pointer-events-none">
 				<button
 					onClick={onClose}
 					className="pointer-events-auto flex items-center gap-2 px-5 py-2.5 rounded-full bg-zinc-900/90 hover:bg-zinc-800/90 border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all hover:scale-105 active:scale-95 text-sm font-medium"

@@ -1,8 +1,8 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AddCardDialog } from "@/components/aurora/AddCardDialog";
-import { CARD_REGISTRY } from "@/lib/cardRegistry";
-import { MemoizedGridCard } from "@/views/Dashboard";
+import { CARD_REGISTRY, type CardConfig } from "@/lib/cardRegistry";
+import { MemoizedGridCard, sameGridCardProps } from "@/views/Dashboard";
 import { cardFixtureConfig, demoEntities } from "./fixtures";
 import { renderAurora } from "./utils/renderAurora";
 
@@ -75,6 +75,37 @@ describe("card registry coverage", () => {
 			unmount();
 		},
 	);
+});
+
+describe("grid card memoisation", () => {
+	const room: CardConfig = {
+		id: "area-salon",
+		type: "area",
+		entityId: "light.salon",
+		entityIds: ["light.salon", "sensor.salon_temperature"],
+		title: "Salon",
+		subtitle: "Ambiance & chauffage",
+		size: "tall",
+	};
+
+	const rerenders = (next: CardConfig) =>
+		!sameGridCardProps({ config: room }, { config: next });
+
+	it("keeps a card that only changed identity", () => {
+		expect(rerenders({ ...room })).toBe(false);
+	});
+
+	it("re-renders when the card size changes", () => {
+		expect(rerenders({ ...room, size: "bigsquare" })).toBe(true);
+	});
+
+	it("re-renders when the room wiring changes", () => {
+		expect(rerenders({ ...room, subtitle: "Lumière" })).toBe(true);
+		expect(rerenders({ ...room, statusEntityId: "schedule.salon" })).toBe(true);
+		expect(rerenders({ ...room, targetEntityId: "sensor.salon_temp" })).toBe(
+			true,
+		);
+	});
 });
 
 describe("AddCardDialog flows", () => {

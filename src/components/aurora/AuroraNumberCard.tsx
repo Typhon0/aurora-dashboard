@@ -171,9 +171,11 @@ export const AuroraNumberCard: React.FC<AuroraNumberCardProps> = ({
 	);
 
 	// --- Tile Drag Logic ---
+	const isPointerDown = useRef(false);
 	const handlePointerDown = (e: React.PointerEvent) => {
 		// Prevent dialog opening if we are going to drag
 		// We'll use a threshold to distinguish tap vs drag
+		isPointerDown.current = true;
 		startDragY.current = e.clientY;
 		startDragValue.current = currentValue;
 		setIsDragging(false);
@@ -220,6 +222,8 @@ export const AuroraNumberCard: React.FC<AuroraNumberCardProps> = ({
 	};
 
 	const handlePointerUp = (_e: React.PointerEvent) => {
+		if (!isPointerDown.current) return;
+		isPointerDown.current = false;
 		if (isDragging) {
 			commitValue(currentValue);
 			setIsDragging(false);
@@ -228,6 +232,16 @@ export const AuroraNumberCard: React.FC<AuroraNumberCardProps> = ({
 			// It was a tap
 			setOpen(true);
 			hapticLight();
+		}
+	};
+
+	const handlePointerLeave = () => {
+		if (!isPointerDown.current) return;
+		isPointerDown.current = false;
+		if (isDragging) {
+			commitValue(currentValue);
+			setIsDragging(false);
+			hapticSuccess();
 		}
 	};
 
@@ -291,7 +305,8 @@ export const AuroraNumberCard: React.FC<AuroraNumberCardProps> = ({
 				onPointerDown={handlePointerDown}
 				onPointerMove={handlePointerMove}
 				onPointerUp={handlePointerUp}
-				onPointerLeave={handlePointerUp}
+				onPointerLeave={handlePointerLeave}
+				onPointerCancel={handlePointerLeave}
 			>
 				<motion.div
 					whileHover={{ scale: 1.02 }}
@@ -316,12 +331,12 @@ export const AuroraNumberCard: React.FC<AuroraNumberCardProps> = ({
 						}}
 					/>
 
-					{/* Active Glow */}
+					{/* Active Glow (static gradient, zero GPU blur pass) */}
 					<div
 						className={cn(
-							"absolute inset-0 opacity-0 transition-opacity duration-700 pointer-events-none bg-gradient-to-br blur-2xl",
+							"absolute inset-0 opacity-0 transition-opacity duration-500 pointer-events-none bg-gradient-to-br",
 							bgGradientClass,
-							currentValue > min && "opacity-100",
+							currentValue > min && "opacity-75",
 						)}
 					/>
 

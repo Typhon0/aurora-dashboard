@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { formatElapsed } from "@/lib/elapsed";
-import { brandIcon, entityIcon } from "@/lib/entityIcon";
+import {
+	AppleTvIcon,
+	brandIcon,
+	entityIcon,
+	HomePodIcon,
+	SpotifyIcon,
+	TeslaIcon,
+} from "@/lib/entityIcon";
 import { formatMetric, metricFraction, metricRange } from "@/lib/metrics";
 import { labelFor } from "@/lib/stateLabels";
 
@@ -18,9 +25,21 @@ describe("entityIcon", () => {
 describe("brandIcon", () => {
 	it("recognises an app and falls back to the domain icon", () => {
 		expect(
-			brandIcon({ appName: "Spotify", entityId: "media_player.x" }).label,
-		).toBe("Spotify");
+			brandIcon({ appName: "Spotify", entityId: "media_player.x" }),
+		).toMatchObject({ label: "Spotify", icon: SpotifyIcon });
 		expect(brandIcon({ entityId: "media_player.x" }).label).toBe("");
+	});
+
+	it("recognises the other wall brands", () => {
+		expect(
+			brandIcon({ source: "Apple TV", entityId: "media_player.x" }),
+		).toMatchObject({ label: "Apple TV", icon: AppleTvIcon });
+		expect(brandIcon({ entityId: "media_player.salon_homepod" })).toMatchObject(
+			{ label: "HomePod", icon: HomePodIcon },
+		);
+		expect(
+			brandIcon({ appName: "Tesla", entityId: "media_player.x" }),
+		).toMatchObject({ label: "Tesla", icon: TeslaIcon });
 	});
 });
 
@@ -32,29 +51,52 @@ describe("labelFor", () => {
 				state: "on",
 				attributes: { device_class: "door" },
 			}),
-		).toBe("Open");
+		).toBe("Ouvert");
 		expect(
 			labelFor({
 				entity_id: "binary_sensor.motion",
 				state: "off",
 				attributes: { device_class: "motion" },
 			}),
-		).toBe("Clear");
+		).toBe("Rien");
 	});
 
 	it("hides raw integration states", () => {
 		expect(
 			labelFor({ entity_id: "light.x", state: "unavailable", attributes: {} }),
-		).toBe("Offline");
+		).toBe("Hors ligne");
 		expect(
 			labelFor({ entity_id: "light.x", state: "unknown", attributes: {} }),
 		).toBe("—");
 		expect(
 			labelFor({ entity_id: "timer.t", state: "active", attributes: {} }),
-		).toBe("Running");
+		).toBe("En cours");
+		expect(
+			labelFor({ entity_id: "timer.t", state: "idle", attributes: {} }),
+		).toBe("Inactif");
 		expect(
 			labelFor({ entity_id: "script.s", state: "off", attributes: {} }),
-		).toBe("Run");
+		).toBe("Lancer");
+	});
+
+	it("speaks French for every state a wall can show", () => {
+		const label = (entityId: string, state: string) =>
+			labelFor({ entity_id: entityId, state, attributes: {} });
+
+		expect(label("light.x", "on")).toBe("Allumé");
+		expect(label("light.x", "off")).toBe("Éteint");
+		expect(label("script.s", "on")).toBe("En cours");
+		expect(label("scene.s", "scening")).toBe("Activer");
+		expect(label("person.emma", "home")).toBe("Présent");
+		expect(label("person.emma", "not_home")).toBe("Absent");
+		expect(label("media_player.x", "playing")).toBe("Lecture");
+		expect(label("media_player.x", "paused")).toBe("En pause");
+		expect(label("media_player.x", "idle")).toBe("En veille");
+		expect(label("media_player.x", "standby")).toBe("En veille");
+		expect(label("lock.front_door", "locked")).toBe("Verrouillé");
+		expect(label("lock.front_door", "unlocked")).toBe("Déverrouillé");
+		expect(label("cover.garage", "open")).toBe("Ouvert");
+		expect(label("cover.garage", "closed")).toBe("Fermé");
 	});
 });
 

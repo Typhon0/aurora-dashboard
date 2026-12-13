@@ -206,7 +206,6 @@ export const AuroraTimeCard: React.FC<AuroraTimeCardProps> = ({
 	return (
 		<>
 			<motion.div
-				layoutId={`card-${entityId || "clock"}`}
 				whileHover={{ scale: 1.02 }}
 				whileTap={{ scale: 0.96 }}
 				onClick={() => {
@@ -464,12 +463,17 @@ export const AuroraTimeCard: React.FC<AuroraTimeCardProps> = ({
 										</span>
 										<span className="text-sm font-medium">No other zones</span>
 									</div>
-									<div className="p-4 rounded-2xl bg-white/5 border border-white/5 flex flex-col gap-2">
+									<div
+										aria-disabled="true"
+										className="p-4 rounded-2xl bg-white/5 border border-white/5 flex flex-col gap-2 opacity-50"
+									>
 										<AlarmClock className="w-5 h-5 text-orange-400" />
 										<span className="text-xs text-zinc-500 uppercase tracking-wider">
 											Next Alarm
 										</span>
-										<span className="text-sm font-medium">07:30 AM</span>
+										<span className="text-sm font-medium text-zinc-400">
+											Coming soon
+										</span>
 									</div>
 								</div>
 							)}
@@ -477,14 +481,29 @@ export const AuroraTimeCard: React.FC<AuroraTimeCardProps> = ({
 							{/* Bottom Nav */}
 							<div className="flex justify-center mt-6">
 								<div className="flex gap-1 p-1 rounded-full bg-white/5 border border-white/5">
-									<button className="px-4 py-1.5 rounded-full bg-white/10 text-white text-xs font-medium">
+									<button
+										type="button"
+										className="px-4 py-1.5 rounded-full bg-white/10 text-white text-xs font-medium"
+									>
 										Clock
 									</button>
-									<button className="px-4 py-1.5 rounded-full text-zinc-500 hover:text-white text-xs font-medium transition-colors">
-										Stopwatch
+									<button
+										type="button"
+										disabled
+										aria-disabled="true"
+										title="Coming soon"
+										className="px-4 py-1.5 rounded-full text-zinc-500 text-xs font-medium opacity-50 cursor-not-allowed"
+									>
+										Stopwatch (Soon)
 									</button>
-									<button className="px-4 py-1.5 rounded-full text-zinc-500 hover:text-white text-xs font-medium transition-colors">
-										Timer
+									<button
+										type="button"
+										disabled
+										aria-disabled="true"
+										title="Coming soon"
+										className="px-4 py-1.5 rounded-full text-zinc-500 text-xs font-medium opacity-50 cursor-not-allowed"
+									>
+										Timer (Soon)
 									</button>
 								</div>
 							</div>

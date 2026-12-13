@@ -40,10 +40,10 @@ describe("status list card", () => {
 
 		expect(screen.getByText("Maison")).toBeInTheDocument();
 		expect(
-			screen.getByRole("button", { name: "Entrée Locked" }),
+			screen.getByRole("button", { name: "Entrée Verrouillé" }),
 		).toBeInTheDocument();
 		expect(
-			screen.getByRole("button", { name: "Buffet Offline" }),
+			screen.getByRole("button", { name: "Buffet Hors ligne" }),
 		).toBeInTheDocument();
 	});
 

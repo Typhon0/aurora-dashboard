@@ -93,7 +93,77 @@ const getIconForOption = (option: string, entityName: string) => {
 };
 
 // --- Color Intelligence ---
-const getColorForOption = (option: string) => {
+type SelectTheme =
+	| "green"
+	| "red"
+	| "amber"
+	| "indigo"
+	| "cyan"
+	| "orange"
+	| "zinc";
+
+const THEME_CLASSES: Record<
+	SelectTheme,
+	{
+		text: string;
+		tileBadge: string;
+		modalBadge: string;
+		activeRow: string;
+		activeIcon: string;
+	}
+> = {
+	green: {
+		text: "text-green-400",
+		tileBadge: "bg-green-500/20 ring-green-500/30",
+		modalBadge: "bg-green-500/10 ring-green-500/20",
+		activeRow: "bg-green-500/20 border-green-500/50",
+		activeIcon: "bg-green-500 text-white",
+	},
+	red: {
+		text: "text-red-400",
+		tileBadge: "bg-red-500/20 ring-red-500/30",
+		modalBadge: "bg-red-500/10 ring-red-500/20",
+		activeRow: "bg-red-500/20 border-red-500/50",
+		activeIcon: "bg-red-500 text-white",
+	},
+	amber: {
+		text: "text-amber-400",
+		tileBadge: "bg-amber-500/20 ring-amber-500/30",
+		modalBadge: "bg-amber-500/10 ring-amber-500/20",
+		activeRow: "bg-amber-500/20 border-amber-500/50",
+		activeIcon: "bg-amber-500 text-white",
+	},
+	indigo: {
+		text: "text-indigo-400",
+		tileBadge: "bg-indigo-500/20 ring-indigo-500/30",
+		modalBadge: "bg-indigo-500/10 ring-indigo-500/20",
+		activeRow: "bg-indigo-500/20 border-indigo-500/50",
+		activeIcon: "bg-indigo-500 text-white",
+	},
+	cyan: {
+		text: "text-cyan-400",
+		tileBadge: "bg-cyan-500/20 ring-cyan-500/30",
+		modalBadge: "bg-cyan-500/10 ring-cyan-500/20",
+		activeRow: "bg-cyan-500/20 border-cyan-500/50",
+		activeIcon: "bg-cyan-500 text-white",
+	},
+	orange: {
+		text: "text-orange-400",
+		tileBadge: "bg-orange-500/20 ring-orange-500/30",
+		modalBadge: "bg-orange-500/10 ring-orange-500/20",
+		activeRow: "bg-orange-500/20 border-orange-500/50",
+		activeIcon: "bg-orange-500 text-white",
+	},
+	zinc: {
+		text: "text-zinc-400",
+		tileBadge: "bg-zinc-500/20 ring-zinc-500/30",
+		modalBadge: "bg-zinc-500/10 ring-zinc-500/20",
+		activeRow: "bg-zinc-500/20 border-zinc-500/50",
+		activeIcon: "bg-zinc-500 text-white",
+	},
+};
+
+const getColorForOption = (option: string): SelectTheme => {
 	const lower = option.toLowerCase();
 	if (lower.includes("eco") || lower.includes("spotify")) return "green";
 	if (
@@ -138,7 +208,7 @@ const WheelPicker = ({
 	options: string[];
 	value: string;
 	onChange: (val: string) => void;
-	colorTheme: string;
+	colorTheme: SelectTheme;
 }) => {
 	const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -177,7 +247,7 @@ const WheelPicker = ({
 							className={cn(
 								"h-16 flex items-center justify-center snap-center transition-all duration-300 cursor-pointer",
 								isActive
-									? `text-${colorTheme}-400 scale-110 font-bold`
+									? `${THEME_CLASSES[colorTheme].text} scale-110 font-bold`
 									: "text-zinc-500 scale-90",
 							)}
 							onClick={() => onChange(opt)}
@@ -277,6 +347,7 @@ export const AuroraSelectCard: React.FC<AuroraSelectCardProps> = ({
 			clearTimeout(longPressTimer.current);
 			longPressTimer.current = null;
 		}
+		setIsPressed(false);
 	};
 
 	// Use Wheel picker if lots of options
@@ -351,14 +422,14 @@ export const AuroraSelectCard: React.FC<AuroraSelectCardProps> = ({
 							className={cn(
 								"w-11 h-11 rounded-[14px] flex items-center justify-center relative",
 								"ring-1 ring-inset backdrop-blur-xl",
-								`bg-${colorTheme}-500/20 ring-${colorTheme}-500/30`,
+								THEME_CLASSES[colorTheme].tileBadge,
 							)}
 							key={currentState}
 							initial={{ rotate: -90, opacity: 0 }}
 							animate={{ rotate: 0, opacity: 1 }}
 							transition={{ type: "spring", stiffness: 300, damping: 20 }}
 						>
-							<Icon className={cn("w-5 h-5", `text-${colorTheme}-400`)} />
+							<Icon className={cn("w-5 h-5", THEME_CLASSES[colorTheme].text)} />
 						</motion.div>
 
 						{/* Progress Dots (Max 6 to avoid clutter) */}
@@ -413,7 +484,7 @@ export const AuroraSelectCard: React.FC<AuroraSelectCardProps> = ({
 									<span
 										className={cn(
 											"text-2xl font-bold tracking-tight truncate w-full",
-											`text-${colorTheme}-400`,
+											THEME_CLASSES[colorTheme].text,
 										)}
 									>
 										{currentState}
@@ -443,10 +514,10 @@ export const AuroraSelectCard: React.FC<AuroraSelectCardProps> = ({
 						<div
 							className={cn(
 								"w-20 h-20 rounded-full flex items-center justify-center mb-4 relative ring-1 ring-inset backdrop-blur-xl",
-								`bg-${colorTheme}-500/10 ring-${colorTheme}-500/20`,
+								THEME_CLASSES[colorTheme].modalBadge,
 							)}
 						>
-							<Icon className={cn("w-8 h-8", `text-${colorTheme}-400`)} />
+							<Icon className={cn("w-8 h-8", THEME_CLASSES[colorTheme].text)} />
 						</div>
 						<h2 className="text-lg font-semibold text-white">{friendlyName}</h2>
 						<p className="text-sm text-zinc-500">{currentState}</p>
@@ -522,7 +593,7 @@ export const AuroraSelectCard: React.FC<AuroraSelectCardProps> = ({
 														className={cn(
 															"relative p-4 rounded-2xl border flex items-center gap-4 transition-all text-left w-full",
 															active
-																? `bg-${theme}-500/20 border-${theme}-500/50 shadow-[0_0_15px_rgba(0,0,0,0.3)]`
+																? `${THEME_CLASSES[theme].activeRow} shadow-[0_0_15px_rgba(0,0,0,0.3)]`
 																: "bg-zinc-800/30 border-white/5 hover:bg-zinc-800/50",
 														)}
 													>
@@ -530,7 +601,7 @@ export const AuroraSelectCard: React.FC<AuroraSelectCardProps> = ({
 															className={cn(
 																"w-10 h-10 rounded-full flex items-center justify-center",
 																active
-																	? `bg-${theme}-500 text-white`
+																	? THEME_CLASSES[theme].activeIcon
 																	: "bg-white/10 text-zinc-400",
 															)}
 														>

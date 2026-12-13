@@ -38,11 +38,14 @@ export const AuroraLockCard: React.FC<Props> = ({
 	}, [variant, entity.attributes.device_class, entityId]);
 
 	// State
+	const rawState = String(entity.state ?? "").toLowerCase();
 	const isLocked =
-		entity.state === "locked" ||
-		entity.state === "closed" ||
-		entity.state === "off";
-	const isUnlocked = !isLocked;
+		rawState === "locked" || rawState === "closed" || rawState === "off";
+	const isUnavailable = rawState === "unavailable" || rawState === "unknown";
+	const isJammed = rawState === "jammed";
+	const isTransitioning = rawState === "locking" || rawState === "unlocking";
+	const isUnlocked =
+		rawState === "unlocked" || rawState === "open" || rawState === "on";
 
 	// Interaction State
 	const [isPressed, setIsPressed] = useState(false);
@@ -57,6 +60,10 @@ export const AuroraLockCard: React.FC<Props> = ({
 	const batteryLevel = entity.attributes.battery_level as number | undefined;
 
 	const toggle = useCallback(async () => {
+		if (isUnavailable) {
+			toast.error("Appareil indisponible");
+			return;
+		}
 		// Haptic feedback
 		if (typeof navigator !== "undefined" && navigator.vibrate) {
 			navigator.vibrate(50);
@@ -80,7 +87,7 @@ export const AuroraLockCard: React.FC<Props> = ({
 			const message = e instanceof Error ? e.message : "Failed";
 			toast.error(message, { id: entityId });
 		}
-	}, [lockSvc, entityId, isLocked]);
+	}, [lockSvc, entityId, isLocked, isUnavailable]);
 
 	const cancelAnimation = useCallback(() => {
 		if (requestRef.current) {
@@ -113,6 +120,7 @@ export const AuroraLockCard: React.FC<Props> = ({
 
 	const handlePressStart = useCallback(
 		(e: React.MouseEvent | React.TouchEvent) => {
+			if (isUnavailable) return;
 			// Prevent default if touch to avoid scrolling and ghost clicks
 			if ("touches" in e) {
 				// e.preventDefault(); // We handle this via touch-action: none in CSS to allow scrolling on non-active areas if needed, but for the button we want to block.
@@ -126,7 +134,7 @@ export const AuroraLockCard: React.FC<Props> = ({
 			startTimeRef.current = undefined;
 			requestRef.current = requestAnimationFrame(animate);
 		},
-		[animate, cancelAnimation],
+		[animate, cancelAnimation, isUnavailable],
 	);
 
 	const handlePressEnd = useCallback(() => {
@@ -163,6 +171,11 @@ export const AuroraLockCard: React.FC<Props> = ({
 	};
 
 	const getStatusText = () => {
+		if (isUnavailable) return "Indisponible";
+		if (isJammed) return "Bloqué";
+		if (isTransitioning) {
+			return rawState === "locking" ? "Verrouillage..." : "Déverrouillage...";
+		}
 		if (detectedVariant === "default" || detectedVariant === "child") {
 			return isUnlocked ? "Ouvert" : "Verrouillé";
 		}
@@ -170,7 +183,9 @@ export const AuroraLockCard: React.FC<Props> = ({
 	};
 
 	const getSecondaryText = () => {
-		if (batteryLevel) return `Batterie ${batteryLevel}%`;
+		if (batteryLevel !== undefined && batteryLevel !== null) {
+			return `Batterie ${batteryLevel}%`;
+		}
 		switch (detectedVariant) {
 			case "gate":
 				return "Portail";

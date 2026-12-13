@@ -1,4 +1,4 @@
-import { type EntityName, useService } from "@hakit/core";
+import { type EntityName, useEntity, useService } from "@hakit/core";
 import {
 	Activity,
 	Check,
@@ -7,13 +7,54 @@ import {
 	Loader2,
 	Play,
 	Settings,
-	X,
 	Zap,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
+import { formatElapsed } from "../../lib/elapsed";
 import { cn } from "../../lib/utils";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "../ui/dialog";
+
+function TriggerEntityStats({
+	domain,
+	target,
+}: {
+	domain: Props["domain"];
+	target: EntityName | string;
+}) {
+	const entity = useEntity(target as EntityName, {
+		returnNullIfNotFound: true,
+	});
+	const lastTriggered = entity?.attributes?.last_triggered as
+		| string
+		| undefined;
+	const elapsed = lastTriggered ? formatElapsed(lastTriggered, Date.now()) : "";
+	const lastRun = elapsed ? `${elapsed} ago` : "—";
+
+	return (
+		<div className="grid grid-cols-2 gap-3">
+			<div className="p-4 rounded-2xl bg-zinc-900 border border-white/5 flex flex-col gap-1">
+				<Clock className="w-4 h-4 text-zinc-500" />
+				<span className="text-xs text-zinc-500">Last Run</span>
+				<span className="text-sm font-medium text-white">{lastRun}</span>
+			</div>
+			<div className="p-4 rounded-2xl bg-zinc-900 border border-white/5 flex flex-col gap-1">
+				<Activity className="w-4 h-4 text-zinc-500" />
+				<span className="text-xs text-zinc-500">Type</span>
+				<span className="text-sm font-medium text-white capitalize">
+					{domain}
+				</span>
+			</div>
+		</div>
+	);
+}
 
 interface Props {
 	domain: "script" | "scene" | "button" | "automation";
@@ -133,13 +174,13 @@ export function AuroraTriggerCard({
 				whileTap={{ scale: 0.95 }}
 				className={cn(
 					"relative overflow-hidden rounded-[24px] flex flex-col items-start justify-between p-5 text-left group touch-none select-none outline-none cursor-pointer",
+					"aspect-square",
 					"bg-zinc-900/40 backdrop-blur-3xl",
 					"border border-white/5 ring-1 ring-white/10",
 					"hover:bg-zinc-800/50 transition-colors duration-300",
 					className,
 				)}
 				style={{
-					aspectRatio: "1/1",
 					boxShadow:
 						status === "loading" || status === "success"
 							? `0 0 30px ${glowColor}, inset 0 0 20px ${glowColor}`
@@ -234,94 +275,59 @@ export function AuroraTriggerCard({
 			</motion.div>
 
 			{/* --- THE INSPECTOR (MODAL) --- */}
-			<AnimatePresence>
-				{isOpen && (
-					<div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-						{/* Backdrop */}
-						<motion.div
-							initial={{ opacity: 0 }}
-							animate={{ opacity: 1 }}
-							exit={{ opacity: 0 }}
-							className="absolute inset-0 bg-black/60 backdrop-blur-md"
-							onClick={() => setIsOpen(false)}
-						/>
+			<Dialog open={isOpen} onOpenChange={setIsOpen}>
+				<DialogContent
+					onOpenAutoFocus={(e) => e.preventDefault()}
+					onCloseAutoFocus={(e) => e.preventDefault()}
+					className="w-full max-w-sm bg-zinc-900/95 rounded-[32px] shadow-2xl border border-white/10 p-0 overflow-hidden gap-0 flex flex-col"
+				>
+					<DialogHeader className="p-6 pb-0 text-left">
+						<DialogTitle className="text-xl font-bold text-white">
+							{title}
+						</DialogTitle>
+						<DialogDescription className="text-sm text-zinc-400 capitalize">
+							{domain} • {target}
+						</DialogDescription>
+					</DialogHeader>
 
-						{/* Modal Card */}
-						<motion.div
-							initial={{ scale: 0.9, opacity: 0, y: 20 }}
-							animate={{ scale: 1, opacity: 1, y: 0 }}
-							exit={{ scale: 0.9, opacity: 0, y: 20 }}
-							transition={{ type: "spring", damping: 25, stiffness: 300 }}
-							className="relative w-full max-w-sm bg-[#1c1c1e] rounded-[32px] shadow-2xl border border-white/10 overflow-hidden flex flex-col"
-							onClick={(e) => e.stopPropagation()}
+					{/* Body */}
+					<div className="p-6 space-y-6">
+						{/* Big Execute Button */}
+						<button
+							type="button"
+							onClick={() => {
+								run();
+								setIsOpen(false);
+							}}
+							className="w-full h-24 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 flex flex-col items-center justify-center gap-2 group transition-all active:scale-95"
 						>
-							{/* Header */}
-							<div className="p-6 pb-0 flex items-center justify-between">
-								<div>
-									<h2 className="text-xl font-bold text-white">{title}</h2>
-									<p className="text-sm text-zinc-400 capitalize">
-										{domain} • {target}
-									</p>
-								</div>
-								<button
-									onClick={() => {
-										vibrate(10);
-										setIsOpen(false);
-									}}
-									className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/70 hover:bg-white/20"
-								>
-									<X className="w-5 h-5" />
-								</button>
+							<div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+								<Play className="w-5 h-5 text-white fill-current" />
 							</div>
+							<span className="text-sm font-semibold text-white">
+								Execute Now
+							</span>
+						</button>
 
-							{/* Body */}
-							<div className="p-6 space-y-6">
-								{/* Big Execute Button */}
-								<button
-									onClick={() => {
-										run();
-										setIsOpen(false);
-									}}
-									className="w-full h-24 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 flex flex-col items-center justify-center gap-2 group transition-all active:scale-95"
-								>
-									<div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-										<Play className="w-5 h-5 text-white fill-current" />
-									</div>
-									<span className="text-sm font-semibold text-white">
-										Execute Now
-									</span>
-								</button>
-
-								{/* Stats / Info */}
-								<div className="grid grid-cols-2 gap-3">
-									<div className="p-4 rounded-2xl bg-zinc-900 border border-white/5 flex flex-col gap-1">
-										<Clock className="w-4 h-4 text-zinc-500" />
-										<span className="text-xs text-zinc-500">Last Run</span>
-										<span className="text-sm font-medium text-white">
-											Just now
-										</span>
-									</div>
-									<div className="p-4 rounded-2xl bg-zinc-900 border border-white/5 flex flex-col gap-1">
-										<Activity className="w-4 h-4 text-zinc-500" />
-										<span className="text-xs text-zinc-500">Frequency</span>
-										<span className="text-sm font-medium text-white">
-											Daily
-										</span>
-									</div>
-								</div>
-							</div>
-
-							{/* Settings Footer */}
-							<div className="p-4 border-t border-white/5 bg-black/20">
-								<button className="w-full flex items-center justify-center gap-2 text-xs font-medium text-zinc-500 uppercase tracking-widest hover:text-white transition-colors">
-									<Settings className="w-3 h-3" />
-									Trigger Settings
-								</button>
-							</div>
-						</motion.div>
+						{/* Stats / Info */}
+						<TriggerEntityStats domain={domain} target={target} />
 					</div>
-				)}
-			</AnimatePresence>
+
+					{/* Settings Footer */}
+					<div className="p-4 border-t border-white/5 bg-black/20">
+						<button
+							type="button"
+							disabled
+							aria-disabled="true"
+							title="Coming soon"
+							className="w-full flex items-center justify-center gap-2 text-xs font-medium text-zinc-500 uppercase tracking-widest opacity-50 cursor-not-allowed"
+						>
+							<Settings className="w-3 h-3" />
+							Trigger Settings • Coming soon
+						</button>
+					</div>
+				</DialogContent>
+			</Dialog>
 		</>
 	);
 }

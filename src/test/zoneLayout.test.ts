@@ -5,8 +5,10 @@ import {
 	LAYOUT_MODE_STORAGE_KEY,
 	loadLayoutMode,
 	normalizeLayoutMode,
+	saveDashboard,
 	saveLayoutMode,
 } from "@/lib/dashboardStorage";
+import { matchesSidebarRoom } from "@/lib/rooms";
 import {
 	breakpointForWidth,
 	classifyCardZone,
@@ -99,6 +101,13 @@ describe("planZones", () => {
 		expect(planZones([], "wide")).toEqual([]);
 	});
 
+	it("keeps the wide 8-column zone down to a 1100px laptop container", () => {
+		expect(breakpointForWidth(1100)).toBe("wide");
+		expect(breakpointForWidth(1099)).toBe("medium");
+		expect(breakpointForWidth(768)).toBe("medium");
+		expect(breakpointForWidth(767)).toBe("narrow");
+	});
+
 	it("classifies card types and widths into zones and breakpoints", () => {
 		expect(classifyCardZone({ type: "status_list" })).toBe("sidebar");
 		expect(classifyCardZone({ type: "weather" })).toBe("sidebar");
@@ -127,5 +136,30 @@ describe("layoutMode storage", () => {
 		saveLayoutMode(storage, "zones");
 		expect(map.get(LAYOUT_MODE_STORAGE_KEY)).toBe("zones");
 		expect(loadLayoutMode(storage)).toBe("zones");
+	});
+
+	it("returns false instead of throwing when storage.setItem throws QuotaExceededError", () => {
+		const failingStorage = {
+			setItem: () => {
+				throw new DOMException("Quota exceeded", "QuotaExceededError");
+			},
+		};
+		expect(saveDashboard(failingStorage, { cards: [], layout: [] })).toBe(
+			false,
+		);
+		expect(saveLayoutMode(failingStorage, "zones")).toBe(false);
+	});
+});
+
+describe("matchesSidebarRoom", () => {
+	it("matches bilingual room names and entity stems", () => {
+		expect(matchesSidebarRoom("Home", "light.anything")).toBe(true);
+		expect(matchesSidebarRoom("Living Room", "Salon light.salon_main")).toBe(
+			true,
+		);
+		expect(matchesSidebarRoom("Kitchen", "Cuisine sensor.fridge")).toBe(true);
+		expect(matchesSidebarRoom("Bedroom", "Chambre light.bedside")).toBe(true);
+		expect(matchesSidebarRoom("Office", "Bureau switch.desk")).toBe(true);
+		expect(matchesSidebarRoom("Kitchen", "Salon light.salon_main")).toBe(false);
 	});
 });

@@ -1,51 +1,92 @@
-import { useState } from "react";
+import { useStore } from "@hakit/core";
+import { useMemo, useState } from "react";
+import { type EnergyConfig, parsePowerWatts } from "../../../lib/energyConfig";
 import { cn } from "../../../lib/utils";
 
-// Mock Data
-const sources = [
-	{ id: "grid", label: "Grid", value: 450, color: "#3b82f6" }, // Blue
-	{ id: "gas", label: "Gas", value: 800, color: "#f59e0b" }, // Amber
-];
-
-const categories = [
-	{ id: "hvac", label: "HVAC", value: 600 },
-	{ id: "kitchen", label: "Kitchen", value: 350 },
-	{ id: "lights", label: "Lights", value: 150 },
-	{ id: "media", label: "Media", value: 150 },
-];
-
-const devices = [
-	{ id: "furnace", label: "Furnace", value: 600, parent: "hvac" },
-	{ id: "oven", label: "Oven", value: 200, parent: "kitchen" },
-	{ id: "fridge", label: "Fridge", value: 150, parent: "kitchen" },
-	{ id: "spots", label: "Spots", value: 100, parent: "lights" },
-	{ id: "tv", label: "TV", value: 150, parent: "media" },
-];
-
-const flows = [
-	// Grid Flows
-	{ from: "grid", to: "kitchen", value: 200 },
-	{ from: "grid", to: "lights", value: 150 },
-	{ from: "grid", to: "media", value: 100 },
-	// Gas Flows
-	{ from: "gas", to: "hvac", value: 600 },
-	{ from: "gas", to: "kitchen", value: 200 },
-];
-
-// Helper to calculate Y positions roughly
-// This is a simplified Sankey renderer for visual purposes
-export function EnergyFlowSankey() {
+export function EnergyFlowSankey({ config }: { config: EnergyConfig }) {
 	const [hoveredPath, setHoveredPath] = useState<string | null>(null);
 
-	// SVG dimensions
+	const trackedIds = useMemo(
+		() =>
+			[
+				config.gridPowerEntity,
+				config.solarPowerEntity,
+				...config.deviceEntities,
+			].filter(Boolean) as string[],
+		[config.gridPowerEntity, config.solarPowerEntity, config.deviceEntities],
+	);
+
+	const signature = useStore((state) => {
+		const entities = state.entities;
+		if (!entities || trackedIds.length === 0) return "";
+		return trackedIds
+			.map((id) => `${id}:${String(entities[id]?.state ?? "")}`)
+			.join("|");
+	});
+
+	const { sources, devices, flows } = useMemo(() => {
+		void signature;
+		const entities = useStore.getState().entities ?? {};
+		const gridW = config.gridPowerEntity
+			? (parsePowerWatts(entities[config.gridPowerEntity]) ?? 0)
+			: 0;
+		const solarW = config.solarPowerEntity
+			? (parsePowerWatts(entities[config.solarPowerEntity]) ?? 0)
+			: 0;
+
+		const nextSources = [
+			...(config.gridPowerEntity
+				? [
+						{
+							id: "grid",
+							label: "Grid",
+							value: Math.max(0, gridW),
+							color: "#3b82f6",
+						},
+					]
+				: []),
+			...(config.solarPowerEntity
+				? [
+						{
+							id: "solar",
+							label: "Solar",
+							value: Math.max(0, solarW),
+							color: "#22c55e",
+						},
+					]
+				: []),
+		];
+
+		const nextDevices = config.deviceEntities.slice(0, 5).map((id) => {
+			const ent = entities[id];
+			const watts = Math.max(0, parsePowerWatts(ent) ?? 0);
+			const label = String(
+				ent?.attributes?.friendly_name || id.split(".")[1] || id,
+			);
+			return { id, label, value: watts };
+		});
+
+		const primarySource = nextSources[0];
+		const nextFlows =
+			primarySource && nextDevices.length > 0
+				? nextDevices.map((dev) => ({
+						from: primarySource.id,
+						to: dev.id,
+						value: dev.value,
+					}))
+				: [];
+
+		return { sources: nextSources, devices: nextDevices, flows: nextFlows };
+	}, [
+		config.gridPowerEntity,
+		config.solarPowerEntity,
+		config.deviceEntities,
+		signature,
+	]);
+
 	const width = 800;
 	const height = 400;
-	const colWidth = 150;
-
-	// Calculate vertical positions
-	const getSourceY = (index: number) => 50 + index * 150;
-	const getCatY = (index: number) => 50 + index * 80;
-	const getDevY = (index: number) => 50 + index * 60;
+	const colWidth = 170;
 
 	return (
 		<div className="w-full h-full p-6 rounded-3xl bg-zinc-900/40 backdrop-blur-3xl border border-white/5 ring-1 ring-white/10 flex flex-col">
@@ -53,167 +94,95 @@ export function EnergyFlowSankey() {
 				Energy Flow
 			</h3>
 
-			<div className="flex-1 relative overflow-hidden">
-				<svg
-					width="100%"
-					height="100%"
-					viewBox={`0 0 ${width} ${height}`}
-					className="overflow-visible"
-				>
-					<defs>
-						<linearGradient id="grad-grid" x1="0" y1="0" x2="1" y2="0">
-							<stop offset="0%" stopColor="#3b82f6" stopOpacity="0.5" />
-							<stop offset="100%" stopColor="#3b82f6" stopOpacity="0.1" />
-						</linearGradient>
-						<linearGradient id="grad-gas" x1="0" y1="0" x2="1" y2="0">
-							<stop offset="0%" stopColor="#f59e0b" stopOpacity="0.5" />
-							<stop offset="100%" stopColor="#f59e0b" stopOpacity="0.1" />
-						</linearGradient>
-					</defs>
+			{sources.length === 0 ? (
+				<div className="flex-1 flex items-center justify-center text-xs text-zinc-500">
+					Configure Grid or Solar power sensors to view energy flow.
+				</div>
+			) : (
+				<div className="flex-1 relative flex items-center justify-center min-h-[300px]">
+					<svg
+						viewBox={`0 0 ${width} ${height}`}
+						className="w-full h-full overflow-visible"
+					>
+						{flows.map((flow) => {
+							const sourceIdx = sources.findIndex((s) => s.id === flow.from);
+							const devIdx = devices.findIndex((d) => d.id === flow.to);
+							const startY = 80 + sourceIdx * 150 + 30;
+							const endY = 45 + devIdx * 65 + 22;
+							const startX = colWidth;
+							const endX = width - colWidth;
+							const pathId = `${flow.from}-${flow.to}`;
+							const isHovered = hoveredPath === pathId;
 
-					{/* Links: Source -> Category */}
-					{flows.map((flow) => {
-						const sourceIndex = sources.findIndex((s) => s.id === flow.from);
-						const catIndex = categories.findIndex((c) => c.id === flow.to);
+							return (
+								<path
+									key={pathId}
+									d={`M ${startX} ${startY} C ${startX + 180} ${startY}, ${endX - 180} ${endY}, ${endX} ${endY}`}
+									fill="none"
+									stroke={flow.from === "grid" ? "#3b82f6" : "#22c55e"}
+									strokeWidth={Math.max(4, Math.min(28, flow.value / 40))}
+									strokeOpacity={isHovered ? 0.8 : 0.25}
+									onMouseEnter={() => setHoveredPath(pathId)}
+									onMouseLeave={() => setHoveredPath(null)}
+									className="transition-opacity duration-150 cursor-pointer"
+								/>
+							);
+						})}
 
-						const x1 = colWidth;
-						const y1 = getSourceY(sourceIndex) + 20; // center of node
-						const x2 = width / 2 - colWidth / 2;
-						const y2 = getCatY(catIndex) + 20;
+						{sources.map((src, i) => (
+							<g key={src.id} transform={`translate(0, ${80 + i * 150})`}>
+								<rect
+									width={colWidth}
+									height={60}
+									rx={16}
+									fill="#18181b"
+									stroke={src.color}
+									strokeWidth={2}
+									strokeOpacity={0.5}
+								/>
+								<text x={20} y={28} fill="#fff" fontSize={14} fontWeight="bold">
+									{src.label}
+								</text>
+								<text x={20} y={46} fill="#a1a1aa" fontSize={12}>
+									{Math.round(src.value)} W
+								</text>
+							</g>
+						))}
 
-						// Cubic bezier
-						const path = `M ${x1} ${y1} C ${x1 + 100} ${y1}, ${x2 - 100} ${y2}, ${x2} ${y2}`;
-						const isHovered = hoveredPath === `${flow.from}-${flow.to}`;
-						const isDimmed = hoveredPath && !isHovered;
-
-						return (
-							<path
-								key={`${flow.from}-${flow.to}`}
-								d={path}
-								stroke={`url(#grad-${flow.from})`}
-								strokeWidth={Math.max(2, flow.value / 10)}
-								fill="none"
-								className={cn(
-									"transition-opacity duration-150 cursor-pointer",
-									isHovered ? "opacity-100 stroke-2" : "opacity-40",
-									isDimmed && "opacity-10",
-								)}
-								onMouseEnter={() => setHoveredPath(`${flow.from}-${flow.to}`)}
-								onMouseLeave={() => setHoveredPath(null)}
-							/>
-						);
-					})}
-
-					{/* Links: Category -> Device (Simplified generic lines for visual) */}
-					{devices.map((dev, i) => {
-						const catIndex = categories.findIndex((c) => c.id === dev.parent);
-						if (catIndex === -1) return null;
-
-						const x1 = width / 2 + colWidth / 2;
-						const y1 = getCatY(catIndex) + 20;
-						const x2 = width - colWidth;
-						const y2 = getDevY(i) + 15;
-
-						const path = `M ${x1} ${y1} C ${x1 + 50} ${y1}, ${x2 - 50} ${y2}, ${x2} ${y2}`;
-
-						return (
-							<path
-								key={`dev-${dev.id}`}
-								d={path}
-								stroke="rgba(255,255,255,0.1)"
-								strokeWidth={2}
-								fill="none"
-							/>
-						);
-					})}
-
-					{/* Nodes: Source */}
-					{sources.map((s, i) => (
-						<g key={s.id} transform={`translate(0, ${getSourceY(i)})`}>
-							<rect
-								width={colWidth}
-								height={40}
-								rx={12}
-								fill={s.color}
-								fillOpacity="0.2"
-								stroke={s.color}
-								strokeOpacity="0.5"
-							/>
-							<text x={20} y={25} fill="white" fontSize="14" fontWeight="500">
-								{s.label}
-							</text>
-							<text
-								x={120}
-								y={25}
-								fill="white"
-								fontSize="12"
-								textAnchor="end"
-								opacity="0.7"
+						{devices.map((dev, i) => (
+							<g
+								key={dev.id}
+								transform={`translate(${width - colWidth}, ${45 + i * 65})`}
 							>
-								{s.value}W
-							</text>
-						</g>
-					))}
-
-					{/* Nodes: Category */}
-					{categories.map((c, i) => (
-						<g
-							key={c.id}
-							transform={`translate(${width / 2 - colWidth / 2}, ${getCatY(i)})`}
-						>
-							<rect
-								width={colWidth}
-								height={40}
-								rx={12}
-								fill="rgba(255,255,255,0.05)"
-								stroke="rgba(255,255,255,0.1)"
-							/>
-							<text x={20} y={25} fill="white" fontSize="14" fontWeight="500">
-								{c.label}
-							</text>
-							<text
-								x={120}
-								y={25}
-								fill="white"
-								fontSize="12"
-								textAnchor="end"
-								opacity="0.7"
-							>
-								{c.value}W
-							</text>
-						</g>
-					))}
-
-					{/* Nodes: Devices */}
-					{devices.map((d, i) => (
-						<g
-							key={d.id}
-							transform={`translate(${width - colWidth}, ${getDevY(i)})`}
-						>
-							<rect
-								width={colWidth}
-								height={30}
-								rx={8}
-								fill="rgba(255,255,255,0.02)"
-								stroke="rgba(255,255,255,0.05)"
-							/>
-							<text x={15} y={20} fill="white" fontSize="12">
-								{d.label}
-							</text>
-							<text
-								x={130}
-								y={20}
-								fill="white"
-								fontSize="10"
-								textAnchor="end"
-								opacity="0.6"
-							>
-								{d.value}W
-							</text>
-						</g>
-					))}
-				</svg>
-			</div>
+								<rect
+									width={colWidth}
+									height={44}
+									rx={12}
+									fill="#27272a"
+									className={cn(
+										"transition-opacity duration-150",
+										hoveredPath?.endsWith(dev.id)
+											? "opacity-100"
+											: "opacity-80",
+									)}
+								/>
+								<text
+									x={16}
+									y={20}
+									fill="#e4e4e7"
+									fontSize={12}
+									fontWeight="500"
+								>
+									{dev.label.slice(0, 18)}
+								</text>
+								<text x={16} y={35} fill="#a1a1aa" fontSize={11}>
+									{Math.round(dev.value)} W
+								</text>
+							</g>
+						))}
+					</svg>
+				</div>
+			)}
 		</div>
 	);
 }

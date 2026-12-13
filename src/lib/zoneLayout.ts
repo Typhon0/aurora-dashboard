@@ -43,7 +43,7 @@ export function classifyCardZone(card: Pick<CardConfig, "type">): ZoneRole {
 
 /** Resolves container width in pixels to a zone layout breakpoint. */
 export function breakpointForWidth(width: number): ZoneBreakpoint {
-	if (width >= 1200) return "wide";
+	if (width >= 1100) return "wide";
 	if (width >= 768) return "medium";
 	return "narrow";
 }

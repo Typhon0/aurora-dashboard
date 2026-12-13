@@ -393,20 +393,29 @@ export function AuroraPictureCard({
 								</button>
 
 								{isLight && (
-									<div className="grid grid-cols-4 gap-2">
-										{[
-											{ color: "#ffaa00" },
-											{ color: "#ffddaa" },
-											{ color: "#ffffff" },
-											{ color: "#aaddff" },
-										].map((preset) => (
-											<button
-												key={preset.color}
-												className="aspect-square rounded-xl border border-white/10 flex items-center justify-center hover:scale-105 transition-transform"
-												style={{ background: preset.color }}
-												onClick={() => vibrate(5)}
-											/>
-										))}
+									<div className="space-y-1.5 opacity-50">
+										<div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-500">
+											<span>Presets</span>
+											<span>Coming soon</span>
+										</div>
+										<div className="grid grid-cols-4 gap-2">
+											{[
+												{ color: "#ffaa00" },
+												{ color: "#ffddaa" },
+												{ color: "#ffffff" },
+												{ color: "#aaddff" },
+											].map((preset) => (
+												<button
+													type="button"
+													disabled
+													aria-disabled="true"
+													title="Coming soon"
+													key={preset.color}
+													className="aspect-square rounded-xl border border-white/10 flex items-center justify-center cursor-not-allowed"
+													style={{ background: preset.color }}
+												/>
+											))}
+										</div>
 									</div>
 								)}
 							</div>

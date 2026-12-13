@@ -214,67 +214,82 @@ export const AuroraCalendarCard: React.FC<AuroraCalendarCardProps> = ({
 	const [isPressed, setIsPressed] = useState(false);
 	const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-	const [events, setEvents] = useState<CalendarEvent[]>([]);
+	const [tileEvents, setTileEvents] = useState<CalendarEvent[]>([]);
+	const [monthEvents, setMonthEvents] = useState<CalendarEvent[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [selectedDate, setSelectedDate] = useState<Date | undefined>(
 		new Date(),
 	);
+	const modalReqId = useRef(0);
+	const tileReqId = useRef(0);
 
-	const loadEvents = useCallback(
-		async (anchorDate: Date) => {
-			if (!targetEntity) {
-				setEvents([]);
-				return;
-			}
-			setLoading(true);
-			setError(null);
+	const fetchWindow = useCallback(
+		async (anchorDate: Date): Promise<CalendarEvent[]> => {
+			if (!targetEntity) return [];
 			const windowStart = startOfMonth(anchorDate);
 			const windowEnd = addDays(windowStart, 45);
 			const startIso = windowStart.toISOString();
 			const endIso = windowEnd.toISOString();
 
-			try {
-				let rawList: RawHaEvent[] = [];
-				const svcRes = await calendarSvc.getEvents<
-					Record<string, { events?: RawHaEvent[] }>
-				>({
-					target: targetEntity,
-					serviceData: { start_date_time: startIso, end_date_time: endIso },
-					returnResponse: true,
-				});
-				const svcEvents = svcRes?.response?.[targetEntity]?.events;
-				if (Array.isArray(svcEvents)) {
-					rawList = svcEvents;
-				} else if (callApi) {
-					const restRes = await callApi<RawHaEvent[]>(
-						`/calendars/${targetEntity}?start=${encodeURIComponent(startIso)}&end=${encodeURIComponent(endIso)}`,
-					);
-					if (restRes.status === "success" && Array.isArray(restRes.data)) {
-						rawList = restRes.data;
-					}
+			let rawList: RawHaEvent[] = [];
+			const svcRes = await calendarSvc.getEvents<
+				Record<string, { events?: RawHaEvent[] }>
+			>({
+				target: targetEntity,
+				serviceData: { start_date_time: startIso, end_date_time: endIso },
+				returnResponse: true,
+			});
+			const svcEvents = svcRes?.response?.[targetEntity]?.events;
+			if (Array.isArray(svcEvents)) {
+				rawList = svcEvents;
+			} else if (callApi) {
+				const restRes = await callApi<RawHaEvent[]>(
+					`/calendars/${targetEntity}?start=${encodeURIComponent(startIso)}&end=${encodeURIComponent(endIso)}`,
+				);
+				if (restRes.status === "success" && Array.isArray(restRes.data)) {
+					rawList = restRes.data;
 				}
+			}
 
-				const parsed: CalendarEvent[] = [];
-				rawList.forEach((raw, idx) => {
-					const start = parseHaDate(raw.start);
-					if (!start) return;
-					const end =
-						parseHaDate(raw.end) ?? new Date(start.getTime() + 3600_000);
-					parsed.push({
-						id: String(raw.uid ?? raw.id ?? `${start.toISOString()}-${idx}`),
-						title: raw.summary || raw.title || "Untitled event",
-						start,
-						end,
-						location: raw.location,
-						description: raw.description,
-						tone: TONES[idx % TONES.length],
-					});
+			const parsed: CalendarEvent[] = [];
+			rawList.forEach((raw, idx) => {
+				const start = parseHaDate(raw.start);
+				if (!start) return;
+				const end =
+					parseHaDate(raw.end) ?? new Date(start.getTime() + 3600_000);
+				parsed.push({
+					id: String(raw.uid ?? raw.id ?? `${start.toISOString()}-${idx}`),
+					title: raw.summary || raw.title || "Untitled event",
+					start,
+					end,
+					location: raw.location,
+					description: raw.description,
+					tone: TONES[idx % TONES.length],
 				});
+			});
 
-				parsed.sort((a, b) => a.start.getTime() - b.start.getTime());
-				setEvents(parsed);
+			parsed.sort((a, b) => a.start.getTime() - b.start.getTime());
+			return parsed;
+		},
+		[targetEntity, calendarSvc, callApi],
+	);
+
+	const loadEvents = useCallback(
+		async (anchorDate: Date) => {
+			const reqId = ++modalReqId.current;
+			if (!targetEntity) {
+				setMonthEvents([]);
+				return;
+			}
+			setLoading(true);
+			setError(null);
+			try {
+				const parsed = await fetchWindow(anchorDate);
+				if (reqId !== modalReqId.current) return;
+				setMonthEvents(parsed);
 			} catch (err) {
+				if (reqId !== modalReqId.current) return;
 				// Some calendar integrations expose a state but no event API; Home
 				// Assistant answers 404 and the tile should say so plainly.
 				const message =
@@ -289,11 +304,32 @@ export const AuroraCalendarCard: React.FC<AuroraCalendarCardProps> = ({
 						: message || "Unable to load calendar events",
 				);
 			} finally {
-				setLoading(false);
+				if (reqId === modalReqId.current) {
+					setLoading(false);
+				}
 			}
 		},
-		[targetEntity, calendarSvc, callApi],
+		[targetEntity, fetchWindow],
 	);
+
+	// Keep the tile's upcoming events anchored to today so browsing months in the
+	// modal never clobbers the tile preview.
+	useEffect(() => {
+		const reqId = ++tileReqId.current;
+		if (!targetEntity) {
+			setTileEvents([]);
+			return;
+		}
+		fetchWindow(new Date())
+			.then((parsed) => {
+				if (reqId === tileReqId.current) {
+					setTileEvents(parsed);
+				}
+			})
+			.catch(() => {
+				// Errors are surfaced via loadEvents when opening/loading the modal
+			});
+	}, [targetEntity, fetchWindow]);
 
 	useEffect(() => {
 		void loadEvents(selectedDate ?? new Date());
@@ -306,10 +342,10 @@ export const AuroraCalendarCard: React.FC<AuroraCalendarCardProps> = ({
 
 	const upcomingEvents = useMemo(() => {
 		const now = Date.now();
-		const todayOnly = events.filter((e) => isSameDay(e.start, new Date()));
+		const todayOnly = tileEvents.filter((e) => isSameDay(e.start, new Date()));
 		if (todayOnly.length > 0) return todayOnly;
-		return events.filter((e) => e.end.getTime() >= now).slice(0, 5);
-	}, [events]);
+		return tileEvents.filter((e) => e.end.getTime() >= now).slice(0, 5);
+	}, [tileEvents]);
 
 	const currentEvent = upcomingEvents[eventIndex] || upcomingEvents[0];
 
@@ -346,8 +382,8 @@ export const AuroraCalendarCard: React.FC<AuroraCalendarCardProps> = ({
 
 	const selectedEvents = useMemo(() => {
 		if (!selectedDate) return [];
-		return events.filter((e) => isSameDay(e.start, selectedDate));
-	}, [selectedDate, events]);
+		return monthEvents.filter((e) => isSameDay(e.start, selectedDate));
+	}, [selectedDate, monthEvents]);
 
 	return (
 		<>

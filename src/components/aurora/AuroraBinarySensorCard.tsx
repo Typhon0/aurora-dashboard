@@ -232,7 +232,6 @@ export const AuroraBinarySensorCard: React.FC<AuroraBinarySensorCardProps> = ({
 	return (
 		<>
 			<motion.div
-				layoutId={`card-${entityId}`}
 				whileHover={{ scale: 1.02 }}
 				whileTap={{ scale: 0.96 }}
 				onClick={handleOpen}
@@ -245,12 +244,12 @@ export const AuroraBinarySensorCard: React.FC<AuroraBinarySensorCardProps> = ({
 					className,
 				)}
 			>
-				{/* Active Glow */}
+				{/* Active Glow (static gradient, zero GPU blur pass) */}
 				<div
 					className={cn(
-						"absolute inset-0 opacity-0 transition-opacity duration-700 pointer-events-none bg-gradient-to-br blur-2xl",
+						"absolute inset-0 opacity-0 transition-opacity duration-500 pointer-events-none bg-gradient-to-br",
 						config.gradient,
-						isActive && "opacity-100",
+						isActive && "opacity-75",
 					)}
 				/>
 
@@ -295,11 +294,16 @@ export const AuroraBinarySensorCard: React.FC<AuroraBinarySensorCardProps> = ({
 					<div
 						className={cn(
 							"w-1.5 h-1.5 rounded-full transition-all duration-300",
-							isActive
-								? `bg-${config.hex.replace("#", "")} shadow-[0_0_8px_${config.hex}]`
-								: "bg-zinc-700",
+							!isActive && "bg-zinc-700",
 						)}
-						style={{ backgroundColor: isActive ? config.hex : undefined }}
+						style={
+							isActive
+								? {
+										backgroundColor: config.hex,
+										boxShadow: `0 0 8px ${config.hex}`,
+									}
+								: undefined
+						}
 					/>
 				</div>
 
@@ -358,14 +362,17 @@ export const AuroraBinarySensorCard: React.FC<AuroraBinarySensorCardProps> = ({
 							<p
 								className={cn(
 									"text-sm font-medium inline-flex items-center gap-2 px-3 py-1 rounded-full border",
-									isActive
-										? `bg-${config.hex}/10 border-${config.hex}/20 ${config.color}`
-										: "bg-zinc-800/50 border-white/5 text-zinc-400",
+									!isActive && "bg-zinc-800/50 border-white/5 text-zinc-400",
 								)}
-								style={{
-									borderColor: isActive ? `${config.hex}40` : undefined,
-									color: isActive ? config.hex : undefined,
-								}}
+								style={
+									isActive
+										? {
+												backgroundColor: `${config.hex}1A`,
+												borderColor: `${config.hex}40`,
+												color: config.hex,
+											}
+										: undefined
+								}
 							>
 								{isActive ? config.activeLabel : config.label} • {timeSince} ago
 							</p>

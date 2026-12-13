@@ -218,7 +218,6 @@ export function AuroraSensorCard({ entityId, className }: AuroraSensorProps) {
 	return (
 		<>
 			<motion.div
-				layoutId={`card-${entityId}`}
 				whileHover={{ scale: 1.02 }}
 				whileTap={{ scale: 0.96 }}
 				onClick={() => {

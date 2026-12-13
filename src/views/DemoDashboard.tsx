@@ -21,7 +21,7 @@ import {
 	X,
 	Zap,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AuroraAlarmCard } from "../components/aurora/AuroraAlarmCard";
 import { AuroraBinarySensorCard } from "../components/aurora/AuroraBinarySensorCard";
@@ -62,8 +62,13 @@ const AuroraEnergyView = lazy(() =>
 );
 
 import { AnimatePresence, motion } from "motion/react";
+import type { Layout } from "react-grid-layout";
 // React Grid Layout
-import GridLayout, { verticalCompactor } from "react-grid-layout";
+import {
+	getBreakpointFromWidth,
+	ResponsiveGridLayout,
+	verticalCompactor,
+} from "react-grid-layout";
 import { ReactECharts } from "@/components/charts/ECharts";
 import {
 	Dialog,
@@ -72,84 +77,23 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "../components/ui/dialog";
+import { useContainerWidth } from "../hooks/useContainerWidth";
+import {
+	buildResponsiveLayouts,
+	DASHBOARD_BREAKPOINTS,
+	DASHBOARD_COLS,
+	DASHBOARD_GRID_METRICS,
+	generateAutoLayout,
+	type ResponsiveLayoutsMap,
+} from "../lib/dashboardStorage";
 import { greetingFor } from "../lib/greeting";
 import { cn } from "../lib/utils";
-
-// --- Hook for Container Width ---
-const useContainerWidth = () => {
-	const [width, setWidth] = useState(1200);
-	const containerRef = useRef<HTMLDivElement>(null);
-
-	useEffect(() => {
-		if (!containerRef.current) return;
-		const resizeObserver = new ResizeObserver((entries) => {
-			for (const entry of entries) {
-				setWidth(entry.contentRect.width);
-			}
-		});
-		resizeObserver.observe(containerRef.current);
-		return () => resizeObserver.disconnect();
-	}, []);
-
-	return { width, containerRef };
-};
-
-import type { Layout, LayoutItem } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 
 const STORAGE_KEY = "aurora-demo-layout-v5-variants";
 
 type CardSize = "button" | "control" | "widget" | "feature" | "bigsquare";
-
-const CARD_SIZES: Record<
-	CardSize,
-	{ w: number; h: number; minW: number; minH: number }
-> = {
-	button: { w: 1, h: 1, minW: 1, minH: 1 },
-	control: { w: 1, h: 1, minW: 1, minH: 1 },
-	widget: { w: 1, h: 1, minW: 1, minH: 1 },
-	bigsquare: { w: 2, h: 2, minW: 2, minH: 2 },
-	feature: { w: 2, h: 1, minW: 2, minH: 1 },
-};
-
-// --- Auto-Layout Generator ---
-const generateAutoLayout = (
-	cards: { id: string; type: CardSize }[],
-	cols = 8,
-): Layout => {
-	const colHeights = new Array(cols).fill(0);
-	const layout: LayoutItem[] = [];
-
-	cards.forEach((card) => {
-		const size = CARD_SIZES[card.type];
-		let bestCol = 0;
-		let minH = Infinity;
-
-		// Find the "lowest" available spot that fits the card width
-		for (let i = 0; i <= cols - size.w; i++) {
-			const heightInSpan = Math.max(...colHeights.slice(i, i + size.w));
-			if (heightInSpan < minH) {
-				minH = heightInSpan;
-				bestCol = i;
-			}
-		}
-
-		layout.push({
-			i: card.id,
-			x: bestCol,
-			y: minH,
-			...size,
-		});
-
-		// Update column heights
-		for (let i = bestCol; i < bestCol + size.w; i++) {
-			colHeights[i] = minH + size.h;
-		}
-	});
-
-	return layout;
-};
 
 // Mock entities
 const ent = {
@@ -244,6 +188,14 @@ export function DemoDashboard() {
 	);
 
 	const { width, containerRef } = useContainerWidth();
+
+	// Same rule the grid applies internally, so the row height can never
+	// disagree with the columns being rendered.
+	const currentBreakpoint = getBreakpointFromWidth(
+		DASHBOARD_BREAKPOINTS,
+		width,
+	);
+	const gridMetrics = DASHBOARD_GRID_METRICS[currentBreakpoint];
 
 	// Mock weather data for header widget
 	const currentTemp = 28;
@@ -869,23 +821,57 @@ export function DemoDashboard() {
 	}, [defaultCardsConfig]);
 
 	// State for RGL Layout
+	const demoCards = useMemo(
+		() => defaultCardsConfig.map((c) => ({ id: c.id, size: c.type })),
+		[defaultCardsConfig],
+	);
+
 	const [layout, setLayout] = useState<Layout>(() => {
 		// Auto-generate every time for this demo update so new cards appear
 		// Force layout refresh for new cards
-		return generateAutoLayout(defaultCardsConfig);
+		return generateAutoLayout(demoCards);
 	});
+	const [breakpointLayouts, setBreakpointLayouts] =
+		useState<ResponsiveLayoutsMap>({});
 
-	const onLayoutChange = (newLayout: Layout) => {
+	const responsiveLayouts = useMemo(
+		() =>
+			buildResponsiveLayouts(
+				// Cards removed from the canonical layout stay removed everywhere.
+				demoCards.filter((card) => layout.some((item) => item.i === card.id)),
+				layout,
+				breakpointLayouts,
+			),
+		[demoCards, layout, breakpointLayouts],
+	);
+
+	const handleDragStop = (newLayout: Layout) => {
 		if (!isEditMode) return;
-		setLayout(newLayout);
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(newLayout));
+		if (currentBreakpoint === "lg") {
+			setLayout(newLayout);
+			try {
+				localStorage.setItem(STORAGE_KEY, JSON.stringify(newLayout));
+			} catch {
+				// Ignore demo persistence errors in restricted/full storage.
+			}
+			return;
+		}
+		setBreakpointLayouts((prev) => ({
+			...prev,
+			[currentBreakpoint]: newLayout,
+		}));
 	};
 
 	const handleResetLayout = () => {
 		// Reset to auto-generated layout
-		const def = generateAutoLayout(defaultCardsConfig);
+		const def = generateAutoLayout(demoCards);
 		setLayout(def);
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(def));
+		setBreakpointLayouts({});
+		try {
+			localStorage.setItem(STORAGE_KEY, JSON.stringify(def));
+		} catch {
+			// Ignore demo persistence errors in restricted/full storage.
+		}
 		toast.success("Layout reset!");
 	};
 
@@ -905,6 +891,14 @@ export function DemoDashboard() {
 
 	const removeCard = (cardId: string) => {
 		setLayout((prev) => prev.filter((item) => item.i !== cardId));
+		setBreakpointLayouts((prev) =>
+			Object.fromEntries(
+				Object.entries(prev).map(([bp, items]) => [
+					bp,
+					items?.filter((item) => item.i !== cardId),
+				]),
+			),
+		);
 		toast.success("Card removed");
 	};
 
@@ -917,12 +911,12 @@ export function DemoDashboard() {
 		<div className="min-h-screen bg-zinc-950 relative overflow-hidden selection:bg-pink-500/30">
 			<div className="fixed inset-0 bg-gradient-to-br from-stone-950 via-amber-950/20 to-stone-900 -z-10 pointer-events-none" />
 
-			{/* Navigation Rail */}
+			{/* Navigation: bottom dock below md, adaptive left rail above */}
 			<motion.div
 				initial={{ opacity: 0, x: -20 }}
 				animate={{ opacity: 1, x: 0 }}
 				transition={{ duration: 0.5 }}
-				className="fixed left-6 top-1/2 -translate-y-1/2 w-[80px] py-8 flex flex-col items-center gap-8 rounded-[40px] z-50 border border-white/10"
+				className="fixed inset-x-3 bottom-3 z-50 mx-auto flex h-16 max-w-[540px] flex-row items-center justify-around gap-1 rounded-full border border-white/10 px-2 md:inset-x-auto md:bottom-auto md:left-4 md:top-1/2 md:mx-0 md:h-auto md:max-h-[calc(100vh-2rem)] md:w-[68px] md:-translate-y-1/2 md:flex-col md:items-center md:justify-start md:gap-4 md:overflow-y-auto md:rounded-[40px] md:px-0 md:py-5 lg:left-6 lg:w-[80px] lg:gap-7 lg:py-8"
 				style={{
 					backgroundColor: "rgba(24, 24, 27, 0.86)",
 					boxShadow: "0 10px 20px rgba(0,0,0,0.3)",
@@ -939,6 +933,7 @@ export function DemoDashboard() {
 					return (
 						<button
 							key={room.id}
+							aria-label={room.label}
 							onClick={() => {
 								vibrate(10);
 								if (room.id === "Car") {
@@ -951,7 +946,7 @@ export function DemoDashboard() {
 								}
 							}}
 							className={cn(
-								"w-[56px] h-[56px] rounded-full flex items-center justify-center transition-all duration-300 relative group",
+								"w-11 h-11 md:w-[56px] md:h-[56px] rounded-full flex items-center justify-center transition-all duration-300 relative group",
 								isActive ? "text-white" : "text-white/40 hover:text-white/60",
 							)}
 						>
@@ -966,15 +961,18 @@ export function DemoDashboard() {
 									}}
 								/>
 							)}
-							<room.icon className="w-7 h-7 relative z-10" strokeWidth={1.5} />
-							<div className="absolute left-full ml-4 px-3 py-1.5 bg-zinc-900/90 text-white text-xs font-medium rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap border border-white/10 backdrop-blur-md">
+							<room.icon
+								className="w-6 h-6 md:w-7 md:h-7 relative z-10"
+								strokeWidth={1.5}
+							/>
+							<div className="hidden md:block absolute left-full ml-4 px-3 py-1.5 bg-zinc-900/90 text-white text-xs font-medium rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap border border-white/10 backdrop-blur-md">
 								{room.label}
 							</div>
 						</button>
 					);
 				})}
 
-				<div className="w-8 h-[1px] bg-white/10" />
+				<div className="hidden md:block w-8 h-[1px] bg-white/10" />
 
 				<button
 					onClick={() => {
@@ -982,7 +980,7 @@ export function DemoDashboard() {
 						vibrate(10);
 					}}
 					className={cn(
-						"w-[56px] h-[56px] rounded-full flex items-center justify-center transition-all duration-300",
+						"w-11 h-11 md:w-[56px] md:h-[56px] rounded-full flex items-center justify-center transition-all duration-300",
 						isEditMode
 							? "text-white bg-blue-500/20 ring-1 ring-blue-500/50"
 							: "text-white/30 hover:text-white/50",
@@ -992,71 +990,73 @@ export function DemoDashboard() {
 				</button>
 			</motion.div>
 
-			{/* Status Header */}
-			<div className="fixed top-6 right-6 flex items-center gap-4 z-50">
-				{/* Weather Widget */}
-				<motion.button
-					whileTap={{ scale: 0.95 }}
-					onClick={() => {
-						setWeatherDialogOpen(true);
-						vibrate(10);
-					}}
-					className="flex items-center gap-3 px-4 py-2 rounded-full bg-white/5 border border-white/5 backdrop-blur-md hover:bg-white/10 transition-colors cursor-pointer"
-				>
-					<div className="p-1.5 bg-orange-500/10 rounded-full">
-						{getWeatherIconForHeader(weatherCondition)}
-					</div>
-					<div className="flex flex-col leading-none gap-0.5">
-						<span className="text-sm font-medium text-white/90">
-							{typeof currentTemp === "number"
-								? `${Math.round(currentTemp)}°C`
-								: "--°"}
-						</span>
-						<span className="text-[10px] text-white/50 capitalize">
-							{weatherCondition || "Unknown"}
-						</span>
-					</div>
-				</motion.button>
+			{/* Status Header: flows above the greeting on phones, pinned from md */}
+			<div className="px-4 pt-4 sm:px-6 md:contents">
+				<div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 mb-4 md:mb-0 md:fixed md:top-6 md:right-6 md:gap-4 z-40">
+					{/* Weather Widget */}
+					<motion.button
+						whileTap={{ scale: 0.95 }}
+						onClick={() => {
+							setWeatherDialogOpen(true);
+							vibrate(10);
+						}}
+						className="flex items-center gap-3 px-4 py-2 rounded-full bg-white/5 border border-white/5 backdrop-blur-md hover:bg-white/10 transition-colors cursor-pointer"
+					>
+						<div className="p-1.5 bg-orange-500/10 rounded-full">
+							{getWeatherIconForHeader(weatherCondition)}
+						</div>
+						<div className="flex flex-col leading-none gap-0.5">
+							<span className="text-sm font-medium text-white/90">
+								{typeof currentTemp === "number"
+									? `${Math.round(currentTemp)}°C`
+									: "--°"}
+							</span>
+							<span className="text-[10px] text-white/50 capitalize">
+								{weatherCondition || "Unknown"}
+							</span>
+						</div>
+					</motion.button>
 
-				<div className="flex items-center gap-3 px-4 py-2 rounded-full bg-white/5 border border-white/5 backdrop-blur-md">
-					<div className="p-1.5 bg-green-500/20 rounded-full">
-						<CarFront className="w-4 h-4 text-green-400" />
+					<div className="flex items-center gap-3 px-4 py-2 rounded-full bg-white/5 border border-white/5 backdrop-blur-md">
+						<div className="p-1.5 bg-green-500/20 rounded-full">
+							<CarFront className="w-4 h-4 text-green-400" />
+						</div>
+						<div className="flex flex-col leading-none">
+							<span className="text-sm font-medium text-white/90">
+								12 min to Work
+							</span>
+							<span className="text-[10px] text-white/50">Light Traffic</span>
+						</div>
 					</div>
-					<div className="flex flex-col leading-none">
-						<span className="text-sm font-medium text-white/90">
-							12 min to Work
-						</span>
-						<span className="text-[10px] text-white/50">Light Traffic</span>
-					</div>
-				</div>
 
-				<div className="flex items-center gap-3 px-4 py-2 rounded-full bg-white/5 border border-white/5 backdrop-blur-md">
-					<div className="p-1.5 bg-blue-500/20 rounded-full">
-						<Calendar className="w-4 h-4 text-blue-400" />
+					<div className="flex items-center gap-3 px-4 py-2 rounded-full bg-white/5 border border-white/5 backdrop-blur-md">
+						<div className="p-1.5 bg-blue-500/20 rounded-full">
+							<Calendar className="w-4 h-4 text-blue-400" />
+						</div>
+						<div className="flex flex-col leading-none">
+							<span className="text-sm font-medium text-white/90">
+								14:00 Meeting
+							</span>
+							<span className="text-[10px] text-white/50">Design Review</span>
+						</div>
 					</div>
-					<div className="flex flex-col leading-none">
-						<span className="text-sm font-medium text-white/90">
-							14:00 Meeting
-						</span>
-						<span className="text-[10px] text-white/50">Design Review</span>
-					</div>
+					{isEditMode && (
+						<div className="flex gap-2 ml-4">
+							<button
+								onClick={handleResetLayout}
+								className="p-2 rounded-full bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/30"
+							>
+								<RotateCcw className="w-4 h-4" />
+							</button>
+							<button
+								onClick={handleSaveLayout}
+								className="p-2 rounded-full bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 border border-blue-500/30"
+							>
+								<Save className="w-4 h-4" />
+							</button>
+						</div>
+					)}
 				</div>
-				{isEditMode && (
-					<div className="flex gap-2 ml-4">
-						<button
-							onClick={handleResetLayout}
-							className="p-2 rounded-full bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/30"
-						>
-							<RotateCcw className="w-4 h-4" />
-						</button>
-						<button
-							onClick={handleSaveLayout}
-							className="p-2 rounded-full bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 border border-blue-500/30"
-						>
-							<Save className="w-4 h-4" />
-						</button>
-					</div>
-				)}
 			</div>
 
 			<Suspense fallback={null}>
@@ -1070,18 +1070,20 @@ export function DemoDashboard() {
 				</AnimatePresence>
 			</Suspense>
 
-			<div className="ml-[120px] px-8 py-8 pt-24 max-w-[1800px]">
-				<div className="mb-8">
-					<h1 className="text-4xl font-light text-white tracking-tight">
+			<div className="mx-auto max-w-[1800px] pb-28 pl-4 pr-4 pt-4 sm:pl-6 sm:pr-6 md:pb-12 md:pl-[112px] md:pr-6 md:pt-24 lg:pl-[136px] lg:pr-8">
+				<div className="mb-6 md:mb-8">
+					<h1 className="text-2xl sm:text-3xl md:text-4xl font-light text-white tracking-tight">
 						{greetingFor(new Date())},{" "}
 						<span className="font-semibold">{user?.name || "Demo Home"}</span>
 					</h1>
-					<p className="text-white/40 text-lg mt-1 font-medium">{activeRoom}</p>
+					<p className="text-white/40 text-base md:text-lg mt-1 font-medium">
+						{activeRoom}
+					</p>
 				</div>
 
 				{isEditMode && (
-					<div className="mb-6 p-4 rounded-2xl bg-blue-500/10 backdrop-blur-md border border-blue-500/30 flex items-center gap-3">
-						<div className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
+					<div className="mb-6 p-4 rounded-2xl bg-blue-500/10 backdrop-blur-md border border-blue-500/30 flex flex-wrap items-center gap-3">
+						<div className="w-2 h-2 rounded-full bg-blue-400" />
 						<p className="text-white/80 text-sm">
 							<strong>Edit Mode Active:</strong> Drag cards to rearrange
 						</p>
@@ -1101,16 +1103,15 @@ export function DemoDashboard() {
 						backgroundSize: "24px 24px",
 					}}
 				>
-					<GridLayout
+					<ResponsiveGridLayout
 						className="layout"
-						layout={layout}
 						width={width}
-						gridConfig={{
-							cols: 8,
-							rowHeight: 170,
-							margin: [20, 20],
-							containerPadding: [0, 0],
-						}}
+						breakpoints={DASHBOARD_BREAKPOINTS}
+						cols={DASHBOARD_COLS}
+						layouts={responsiveLayouts}
+						rowHeight={gridMetrics.rowHeight}
+						margin={gridMetrics.margin}
+						containerPadding={[0, 0]}
 						dragConfig={{
 							enabled: isEditMode,
 							handle: ".drag-handle",
@@ -1119,7 +1120,7 @@ export function DemoDashboard() {
 							enabled: false,
 						}}
 						compactor={verticalCompactor}
-						onLayoutChange={onLayoutChange}
+						onDragStop={handleDragStop}
 					>
 						{initialCards.map((card) => (
 							<div
@@ -1175,7 +1176,7 @@ export function DemoDashboard() {
 								</div>
 							</div>
 						))}
-					</GridLayout>
+					</ResponsiveGridLayout>
 				</div>
 			</div>
 			<AuroraFabCard domain="script" target="script.fake_demo" />

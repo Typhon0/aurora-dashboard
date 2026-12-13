@@ -1,5 +1,11 @@
 import { Settings2, X, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
+import {
+	type EnergyConfig,
+	isEnergyConfigured,
+	loadEnergyConfig,
+	saveEnergyConfig,
+} from "../../lib/energyConfig";
 import { BillDetailsModal } from "./energy/BillDetailsModal";
 import { DeviceLeaderboard, InsightLog } from "./energy/DeviceLeaderboard";
 import { EnergyDataConfigModal } from "./energy/EnergyDataConfigModal";
@@ -23,9 +29,19 @@ function ChartPanelSkeleton({ title }: { title: string }) {
 }
 
 export function AuroraEnergyView({ onClose }: AuroraEnergyViewProps) {
+	const [config, setConfig] = useState<EnergyConfig>(() =>
+		loadEnergyConfig(localStorage),
+	);
 	const [showBillModal, setShowBillModal] = useState(false);
 	const [showConfigModal, setShowConfigModal] = useState(false);
 	const [chartsReady, setChartsReady] = useState(false);
+
+	const configured = isEnergyConfigured(config);
+
+	const handleSaveConfig = (next: EnergyConfig) => {
+		setConfig(next);
+		saveEnergyConfig(next, localStorage);
+	};
 
 	// Two-step mount: let the 140ms CSS opening transition finish before
 	// initializing heavy Sankey & Canvas charts.
@@ -45,10 +61,16 @@ export function AuroraEnergyView({ onClose }: AuroraEnergyViewProps) {
 			data-state="open"
 			className="aurora-panel fixed inset-0 z-[55] bg-zinc-950 flex flex-col overflow-hidden"
 		>
-			<BillDetailsModal open={showBillModal} onOpenChange={setShowBillModal} />
+			<BillDetailsModal
+				open={showBillModal}
+				onOpenChange={setShowBillModal}
+				config={config}
+			/>
 			<EnergyDataConfigModal
 				open={showConfigModal}
 				onOpenChange={setShowConfigModal}
+				config={config}
+				onSave={handleSaveConfig}
 			/>
 
 			{/* Background Ambience (static radial-gradients, zero GPU blur pass) */}
@@ -61,7 +83,7 @@ export function AuroraEnergyView({ onClose }: AuroraEnergyViewProps) {
 			/>
 
 			{/* Header */}
-			<header className="relative z-10 flex items-center justify-between px-8 py-6 border-b border-white/10 bg-zinc-950/90">
+			<header className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-8 py-4 sm:py-6 border-b border-white/10 bg-zinc-950/90">
 				<div className="flex items-center gap-4">
 					<div className="p-3 rounded-2xl bg-gradient-to-br from-amber-500/20 to-orange-600/20 border border-amber-500/30">
 						<Zap className="w-6 h-6 text-amber-400 fill-amber-400" />
@@ -77,12 +99,16 @@ export function AuroraEnergyView({ onClose }: AuroraEnergyViewProps) {
 				</div>
 				<div className="flex items-center gap-2">
 					<button
+						type="button"
+						aria-label="Configure Energy Sensors"
 						onClick={() => setShowConfigModal(true)}
 						className="p-3 rounded-full bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-all border border-white/5 group"
 					>
 						<Settings2 className="w-6 h-6 group-hover:rotate-45 transition-transform" />
 					</button>
 					<button
+						type="button"
+						aria-label="Close Energy Monitor"
 						onClick={onClose}
 						className="p-3 rounded-full bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-all border border-white/5"
 					>
@@ -92,19 +118,43 @@ export function AuroraEnergyView({ onClose }: AuroraEnergyViewProps) {
 			</header>
 
 			{/* Content Grid */}
-			<main className="relative z-10 flex-1 p-8 overflow-y-auto">
-				<div className="max-w-[1600px] mx-auto flex flex-col gap-6 h-full">
+			<main className="relative z-10 flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+				<div className="max-w-[1600px] mx-auto flex flex-col gap-4 sm:gap-6 min-h-full">
+					{!configured && (
+						<div className="p-5 rounded-3xl bg-amber-500/10 border border-amber-500/25 flex flex-wrap items-center justify-between gap-4">
+							<div>
+								<h2 className="text-sm font-semibold text-amber-200">
+									No energy sensors configured
+								</h2>
+								<p className="text-xs text-amber-100/70 mt-1">
+									Link your Home Assistant grid, solar, gas, and device sensors
+									to view live consumption and cost estimates.
+								</p>
+							</div>
+							<button
+								type="button"
+								onClick={() => setShowConfigModal(true)}
+								className="px-4 py-2 rounded-xl bg-amber-500 text-black text-xs font-semibold hover:bg-amber-400 transition-colors"
+							>
+								Configure Energy Sensors
+							</button>
+						</div>
+					)}
+
 					{/* Top Row: KPIs */}
 					<section className="w-full">
-						<EnergyKPICards onBillClick={() => setShowBillModal(true)} />
+						<EnergyKPICards
+							config={config}
+							onBillClick={() => setShowBillModal(true)}
+						/>
 					</section>
 
 					{/* Middle Row: Flow & Trend (deferred mount after opening transition) */}
-					<section className="grid grid-cols-2 gap-6 h-[400px]">
+					<section className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6 auto-rows-[minmax(320px,auto)] lg:auto-rows-[auto] lg:h-[400px]">
 						{chartsReady ? (
 							<>
-								<EnergyFlowSankey />
-								<EnergyTrendChart />
+								<EnergyFlowSankey config={config} />
+								<EnergyTrendChart config={config} />
 							</>
 						) : (
 							<>
@@ -115,12 +165,12 @@ export function AuroraEnergyView({ onClose }: AuroraEnergyViewProps) {
 					</section>
 
 					{/* Bottom Row: Leaderboard & Insights */}
-					<section className="grid grid-cols-3 gap-6 h-[350px]">
-						<div className="col-span-2 h-full">
-							<DeviceLeaderboard />
+					<section className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 auto-rows-[minmax(320px,auto)] lg:auto-rows-[auto] lg:h-[350px]">
+						<div className="lg:col-span-2 h-full">
+							<DeviceLeaderboard config={config} />
 						</div>
-						<div className="col-span-1 h-full">
-							<InsightLog />
+						<div className="lg:col-span-1 h-full">
+							<InsightLog config={config} />
 						</div>
 					</section>
 				</div>

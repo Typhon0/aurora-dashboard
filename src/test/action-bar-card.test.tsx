@@ -28,7 +28,9 @@ describe("action bar card", () => {
 			},
 		);
 
-		fireEvent.click(screen.getByRole("button", { name: "Film du soir Run" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Film du soir Lancer" }),
+		);
 		// @hakit snake-cases the method name before it reaches the socket.
 		expect(onCallService).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -38,9 +40,7 @@ describe("action bar card", () => {
 			}),
 		);
 
-		fireEvent.click(
-			screen.getByRole("button", { name: "Bonne nuit Activate" }),
-		);
+		fireEvent.click(screen.getByRole("button", { name: "Bonne nuit Activer" }));
 		expect(onCallService).toHaveBeenCalledWith(
 			expect.objectContaining({
 				domain: "scene",
@@ -66,7 +66,7 @@ describe("action bar card", () => {
 		);
 
 		expect(
-			screen.getByRole("button", { name: "Absence Offline" }),
+			screen.getByRole("button", { name: "Absence Hors ligne" }),
 		).toBeDisabled();
 	});
 });

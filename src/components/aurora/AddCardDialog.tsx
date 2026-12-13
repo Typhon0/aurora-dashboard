@@ -173,7 +173,7 @@ export const AddCardDialog: React.FC<AddCardDialogProps> = ({
 			<DialogContent
 				onOpenAutoFocus={(e) => e.preventDefault()}
 				onCloseAutoFocus={(e) => e.preventDefault()}
-				className="bg-zinc-900/95 border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] sm:max-w-[540px] sm:rounded-[32px] p-0 overflow-hidden text-white"
+				className="w-[calc(100vw-1.5rem)] bg-zinc-900/95 border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] sm:max-w-[540px] sm:rounded-[32px] p-0 overflow-hidden text-white"
 			>
 				<DialogHeader className="sr-only">
 					<DialogTitle>Add Card</DialogTitle>
@@ -199,7 +199,7 @@ export const AddCardDialog: React.FC<AddCardDialogProps> = ({
 							<p className="text-sm text-zinc-400 mt-1">Choose a card type</p>
 						</div>
 
-						<div className="p-6 grid grid-cols-4 gap-3 max-h-[420px] overflow-y-auto [contain:content] will-change-[scroll-position]">
+						<div className="p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[420px] overflow-y-auto [contain:content] will-change-[scroll-position]">
 							{CARD_REGISTRY.map((entry) => (
 								<button
 									key={entry.type}

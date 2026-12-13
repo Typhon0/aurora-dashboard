@@ -11,16 +11,25 @@ export interface VehicleSnapshot {
 	odometerKm?: number;
 	tyreBar?: { fl?: number; fr?: number; rl?: number; rr?: number };
 	lockEntityId?: EntityName;
+	climateEntityId?: EntityName;
 }
 
 type TyrePosition = keyof NonNullable<VehicleSnapshot["tyreBar"]>;
 
-const CHARGING_STATES = new Set(["on", "true", "charging"]);
+const CHARGING_STATES = new Set(["on", "true", "charging", "1"]);
+
+function numericValue(value: unknown): number | undefined {
+	if (typeof value === "number" && Number.isFinite(value)) return value;
+	if (typeof value === "string" && value.trim() !== "") {
+		const parsed = Number.parseFloat(value);
+		return Number.isFinite(parsed) ? parsed : undefined;
+	}
+	return undefined;
+}
 
 function numericState(entity: HassEntity | undefined): number | undefined {
 	if (!entity) return undefined;
-	const value = Number.parseFloat(entity.state);
-	return Number.isFinite(value) ? value : undefined;
+	return numericValue(entity.state);
 }
 
 /**
@@ -67,6 +76,43 @@ function tyrePosition(entityId: string): TyrePosition | undefined {
 }
 
 /**
+ * Returns a deterministic primitive signature of all entities relevant to a
+ * vehicle so Zustand selectors avoid re-rendering on unrelated HA updates.
+ */
+export function getVehicleSignature(
+	entities: Record<string, HassEntity> | undefined,
+	primaryEntityId: EntityName,
+	relatedEntityIds?: EntityName[],
+): string {
+	if (!entities) return "";
+	const ids = candidateIds(entities, primaryEntityId, relatedEntityIds);
+	const primaryAttrs = entities[primaryEntityId]?.attributes as
+		| Record<string, unknown>
+		| undefined;
+	const attrSig = primaryAttrs
+		? [
+				primaryAttrs.friendly_name,
+				primaryAttrs.lock,
+				primaryAttrs.doorLockStatusOverall,
+				primaryAttrs.soc,
+				primaryAttrs.battery_level,
+				primaryAttrs.rangeElectric,
+				primaryAttrs.range,
+				primaryAttrs.odometer,
+				primaryAttrs.chargingstatus,
+				primaryAttrs.precondActive,
+				primaryAttrs.tirepressureFrontLeft,
+				primaryAttrs.tirepressureFrontRight,
+				primaryAttrs.tirepressureRearLeft,
+				primaryAttrs.tirepressureRearRight,
+			]
+				.map((v) => String(v ?? ""))
+				.join(",")
+		: "";
+	return `${ids.map((id) => `${id}:${String(entities[id]?.state ?? "")}`).join("|")}#${attrSig}`;
+}
+
+/**
  * Builds the car view's numbers from the linked entities. Every field is
  * optional: an entity that is missing or non-numeric leaves the field unset
  * so the view can say "unknown" instead of inventing a value.
@@ -76,6 +122,10 @@ export function resolveVehicleSnapshot(
 	primaryEntityId: EntityName,
 	relatedEntityIds?: EntityName[],
 ): VehicleSnapshot {
+	const primaryAttrs = (entities[primaryEntityId]?.attributes ?? {}) as Record<
+		string,
+		unknown
+	>;
 	const snapshot: VehicleSnapshot = {
 		charging: false,
 		preconditioning: false,
@@ -132,12 +182,58 @@ export function resolveVehicleSnapshot(
 		}
 
 		if (
-			!snapshot.preconditioning &&
-			lower.startsWith("switch.") &&
-			lower.includes("precondition")
+			!snapshot.climateEntityId &&
+			(lower.startsWith("climate.") ||
+				(lower.startsWith("switch.") && /precond|climate|hvac|ac/.test(lower)))
 		) {
-			snapshot.preconditioning = state === "on";
+			snapshot.climateEntityId = id as EntityName;
+			snapshot.preconditioning = ["on", "heat", "cool", "auto"].includes(state);
 		}
+	}
+
+	if (!snapshot.lockEntityId) {
+		const fallbackLock =
+			typeof primaryAttrs.lock === "string"
+				? primaryAttrs.lock.toLowerCase()
+				: primaryAttrs.doorLockStatusOverall === 2
+					? "locked"
+					: undefined;
+		if (fallbackLock) {
+			snapshot.locked = fallbackLock === "locked";
+		}
+	}
+
+	if (snapshot.batteryPct === undefined) {
+		const val = numericValue(primaryAttrs.soc ?? primaryAttrs.battery_level);
+		if (val !== undefined) snapshot.batteryPct = val;
+	}
+	if (snapshot.rangeKm === undefined) {
+		const val = numericValue(primaryAttrs.rangeElectric ?? primaryAttrs.range);
+		if (val !== undefined) snapshot.rangeKm = val;
+	}
+	if (snapshot.odometerKm === undefined) {
+		const val = numericValue(primaryAttrs.odometer);
+		if (val !== undefined) snapshot.odometerKm = val;
+	}
+	if (!snapshot.charging && primaryAttrs.chargingstatus === 1) {
+		snapshot.charging = true;
+	}
+	if (!snapshot.preconditioning && primaryAttrs.precondActive) {
+		snapshot.preconditioning = true;
+	}
+
+	const fl = numericValue(primaryAttrs.tirepressureFrontLeft);
+	const fr = numericValue(primaryAttrs.tirepressureFrontRight);
+	const rl = numericValue(primaryAttrs.tirepressureRearLeft);
+	const rr = numericValue(primaryAttrs.tirepressureRearRight);
+	if (
+		!snapshot.tyreBar &&
+		(fl !== undefined ||
+			fr !== undefined ||
+			rl !== undefined ||
+			rr !== undefined)
+	) {
+		snapshot.tyreBar = { fl, fr, rl, rr };
 	}
 
 	return snapshot;

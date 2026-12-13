@@ -5,7 +5,7 @@ import {
 	type CardSize,
 	type CardType,
 } from "./cardRegistry";
-import { groupByRoom, isMeaningfulName } from "./rooms";
+import { groupByRoom, isMeaningfulName, type Room } from "./rooms";
 import { findVehicleStems } from "./vehicle";
 
 const SIZE_BY_TYPE = new Map<CardType, CardSize>(
@@ -13,6 +13,9 @@ const SIZE_BY_TYPE = new Map<CardType, CardSize>(
 );
 
 const DEFAULT_MAX_CARDS = 28;
+
+/** Eight 2×3 blocks fill the 8-column wall grid as 4 across, 2 down. */
+const WALL_ROOMS = 8;
 
 /** Per-type caps, so one noisy domain cannot fill the grid. */
 const CAPS = {
@@ -92,6 +95,20 @@ function makeCard(
 }
 
 /**
+ * A room is always a 2×3 block: four real cards need the 465×550 tall shape,
+ * and the rest of the room's entities overflow into the room sheet.
+ */
+const roomCard = (room: Room): CardConfig => ({
+	id: `area-${room.key}`,
+	type: "area",
+	entityId: room.entityIds[0] ?? "",
+	entityIds: room.entityIds,
+	title: room.name,
+	subtitle: room.subtitle,
+	size: "tall",
+});
+
+/**
  * Turns the live entity store into a first dashboard. A home with recognisable
  * rooms gets one section per room, the way a wall tablet is usually laid out;
  * anything else falls back to one card per appliance plus headline sensors.
@@ -149,20 +166,9 @@ export function buildDashboardFromEntities(
 	take("alarm_control_panel", "alarm", CAPS.alarm);
 	take("lock", "lock", CAPS.lock);
 
-	const roomSize = (tiles: number): CardSize =>
-		tiles <= 4 ? "bigsquare" : tiles <= 6 ? "tall" : "xtall";
-
 	const rooms = groupByRoom(entities);
 	for (const room of rooms) {
-		push({
-			id: `area-${room.key}`,
-			type: "area",
-			entityId: room.entityIds[0] ?? "",
-			entityIds: room.entityIds,
-			title: room.name,
-			subtitle: room.subtitle,
-			size: roomSize(room.entityIds.length),
-		});
+		push(roomCard(room));
 	}
 
 	const [vehicleStem] = stems;
@@ -243,4 +249,28 @@ export function buildDashboardFromEntities(
 	}
 
 	return cards.slice(0, maxCards);
+}
+
+/**
+ * The wall-mounted preset: nothing but room cards, each one 2×3, so eight rooms
+ * tile a 1920×1080 screen as 4 across over two rows. A room's extra entities
+ * stay reachable behind its header, in the room sheet.
+ */
+export function buildRoomWallDashboard(
+	entities: Record<string, HassEntity>,
+	maxCards = WALL_ROOMS,
+): CardConfig[] {
+	return groupByRoom(entities).slice(0, maxCards).map(roomCard);
+}
+
+/**
+ * What a kiosk with no saved layout opens on: the 4×2 room wall, or the
+ * domain-based dashboard for a home whose entity names carry no room at all, so
+ * the wall never comes up empty.
+ */
+export function buildFirstRunDashboard(
+	entities: Record<string, HassEntity>,
+): CardConfig[] {
+	const wall = buildRoomWallDashboard(entities);
+	return wall.length > 0 ? wall : buildDashboardFromEntities(entities);
 }

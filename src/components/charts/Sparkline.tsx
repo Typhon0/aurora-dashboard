@@ -1,26 +1,15 @@
-// src/components/charts/Sparkline.tsx
-// Ultra-light sparkline wrapper around ECharts for tiny inline trends.
-// Designed for embedding inside cards (Sensor, Gauge, Energy, Battery Summary, etc.)
-
-import { LineChart } from "echarts/charts";
-import { GridComponent, TooltipComponent } from "echarts/components";
-import * as echarts from "echarts/core";
-import { CanvasRenderer } from "echarts/renderers";
-import ReactEChartsCore from "echarts-for-react/lib/core";
 import { useMemo } from "react";
-
-// Register minimal features only (keep bundle lean)
-echarts.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer]);
+import { ReactECharts } from "./ECharts";
 
 export interface SparklinePoint {
-	t: number | string; // timestamp or label
-	v: number; // value
+	t: number | string;
+	v: number;
 }
 
 export interface SparklineProps {
 	data: SparklinePoint[];
 	height?: number;
-	color?: string; // line color override
+	color?: string;
 	gradientFrom?: string;
 	gradientTo?: string;
 	smooth?: boolean;
@@ -40,52 +29,62 @@ export function Sparkline({
 	className,
 	ariaLabel = "trend sparkline",
 }: SparklineProps) {
-	const option = useMemo(() => {
-		const seriesData = data.map((p) => [p.t, p.v]);
-		return {
+	const option = useMemo(
+		() => ({
 			animation: false,
 			backgroundColor: "transparent",
 			grid: { left: 0, right: 0, top: 0, bottom: 0 },
 			tooltip: showTooltip
 				? {
-						trigger: "axis",
+						trigger: "axis" as const,
 						backgroundColor: "rgba(0,0,0,0.75)",
 						borderColor: color,
 						borderWidth: 1,
 						padding: 6,
 						textStyle: { color: "#fff", fontSize: 11 },
-						axisPointer: { type: "line", lineStyle: { color, width: 1 } },
+						axisPointer: {
+							type: "line" as const,
+							lineStyle: { color, width: 1 },
+						},
 					}
 				: undefined,
 			xAxis: {
-				type: "category",
+				type: "category" as const,
 				show: false,
 				boundaryGap: false,
-				data: seriesData.map((d) => d[0]),
+				data: data.map((p) => p.t),
 			},
 			yAxis: {
-				type: "value",
+				type: "value" as const,
 				show: false,
 				scale: true,
 			},
 			series: [
 				{
-					type: "line",
-					data: seriesData.map((d) => d[1]),
+					type: "line" as const,
+					data: data.map((p) => p.v),
 					smooth,
 					symbol: "none",
 					lineStyle: { color, width: 1.6 },
 					areaStyle: {
-						color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-							{ offset: 0, color: gradientFrom },
-							{ offset: 1, color: gradientTo },
-						]),
+						color: {
+							type: "linear" as const,
+							x: 0,
+							y: 0,
+							x2: 0,
+							y2: 1,
+							colorStops: [
+								{ offset: 0, color: gradientFrom },
+								{ offset: 1, color: gradientTo },
+							],
+						},
 					},
-					sampling: "lttb",
+					sampling: "lttb" as const,
 				},
 			],
-		} as const;
-	}, [data, color, gradientFrom, gradientTo, smooth, showTooltip]);
+		}),
+		[data, color, gradientFrom, gradientTo, smooth, showTooltip],
+	);
 
 	return (
 		<div
@@ -94,13 +93,11 @@ export function Sparkline({
 			role="img"
 			aria-label={ariaLabel}
 		>
-			<ReactEChartsCore
-				echarts={echarts}
+			<ReactECharts
 				option={option}
 				style={{ height: "100%", width: "100%" }}
 				opts={{ renderer: "canvas" }}
 				notMerge
-				lazyUpdate
 			/>
 		</div>
 	);

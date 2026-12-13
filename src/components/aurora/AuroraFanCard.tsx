@@ -269,12 +269,12 @@ export function AuroraFanCard({
 					}}
 				/>
 
-				{/* Active Glow */}
+				{/* Active Glow (static gradient, zero GPU blur pass) */}
 				<div
 					className={cn(
-						"absolute inset-0 opacity-0 transition-opacity duration-700 pointer-events-none bg-gradient-to-br blur-2xl",
+						"absolute inset-0 opacity-0 transition-opacity duration-500 pointer-events-none bg-gradient-to-br",
 						config.gradient,
-						isOn && "opacity-100",
+						isOn && "opacity-75",
 					)}
 				/>
 
@@ -419,8 +419,14 @@ export function AuroraFanCard({
 
 					{/* Settings Footer */}
 					<div className="p-4 border-t border-white/5 bg-black/20">
-						<button className="w-full flex items-center justify-center gap-2 text-xs font-bold text-zinc-500 uppercase tracking-widest hover:text-white transition-colors">
-							<Settings className="w-3 h-3" /> Paramètres
+						<button
+							type="button"
+							disabled
+							aria-disabled="true"
+							title="Coming soon"
+							className="w-full flex items-center justify-center gap-2 text-xs font-bold text-zinc-500 uppercase tracking-widest opacity-50 cursor-not-allowed"
+						>
+							<Settings className="w-3 h-3" /> Paramètres • Coming soon
 						</button>
 					</div>
 				</DialogContent>

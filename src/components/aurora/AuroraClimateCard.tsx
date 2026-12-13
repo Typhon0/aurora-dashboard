@@ -201,7 +201,9 @@ export function AuroraClimateCard({
 	};
 
 	// --- POINTER HANDLERS (Drag on Card) ---
+	const isPointerDown = useRef(false);
 	const handlePointerDown = (e: React.PointerEvent) => {
+		isPointerDown.current = true;
 		// We start tracking, but don't claim 'dragging' yet until threshold
 		if (!isActive || isRangeMode) return; // Disable drag for off/range for simplicity initially
 
@@ -246,6 +248,8 @@ export function AuroraClimateCard({
 	};
 
 	const handlePointerUp = (e: React.PointerEvent) => {
+		if (!isPointerDown.current) return;
+		isPointerDown.current = false;
 		if (isDragging) {
 			if (localValue !== null) {
 				handleTempChange(localValue);
@@ -263,6 +267,19 @@ export function AuroraClimateCard({
 				haptic.light();
 				setOpen(true);
 			}
+		}
+	};
+
+	const handlePointerLeave = () => {
+		if (!isPointerDown.current) return;
+		isPointerDown.current = false;
+		if (isDragging) {
+			if (localValue !== null) {
+				handleTempChange(localValue);
+				haptic.success();
+			}
+			setIsDragging(false);
+			setLocalValue(null);
 		}
 	};
 
@@ -288,14 +305,14 @@ export function AuroraClimateCard({
 	return (
 		<>
 			<motion.div
-				layoutId={`card-${entityId}`}
 				initial={{ opacity: 0, scale: 0.96 }}
 				animate={{ opacity: 1, scale: 1 }}
 				whileTap={{ scale: 0.98 }}
 				onPointerDown={handlePointerDown}
 				onPointerMove={handlePointerMove}
 				onPointerUp={handlePointerUp}
-				onPointerLeave={handlePointerUp}
+				onPointerLeave={handlePointerLeave}
+				onPointerCancel={handlePointerLeave}
 				className={cn(
 					"group @container relative h-full w-full select-none cursor-pointer overflow-hidden touch-none",
 					"rounded-[32px] bg-zinc-950 border border-white/5",
@@ -341,7 +358,7 @@ export function AuroraClimateCard({
 								isActive ? config.text : "text-zinc-600",
 							)}
 						/>
-						{currentTemp && (
+						{currentTemp != null && (
 							<span className="text-xs font-semibold text-zinc-500 tabular-nums">
 								{currentTemp}° <span className="text-zinc-600">IN</span>
 							</span>
@@ -434,7 +451,7 @@ export function AuroraClimateCard({
 
 									{/* Status Row */}
 									<div className="flex items-center justify-center gap-3 mt-2">
-										{currentTemp && (
+										{currentTemp != null && (
 											<div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/5">
 												<Thermometer className="w-3.5 h-3.5 text-zinc-400" />
 												<span className="text-xs font-medium text-zinc-200">

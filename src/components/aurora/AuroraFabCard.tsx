@@ -27,7 +27,9 @@ export function AuroraFabCard({ domain, target, className }: Props) {
 	}, [svc, domain, target]);
 
 	return (
-		<div className={`fixed bottom-6 right-6 ${className || ""}`}>
+		<div
+			className={`fixed bottom-24 right-4 md:bottom-6 md:right-6 ${className || ""}`}
+		>
 			<Button
 				onClick={run}
 				className="rounded-full w-16 h-16 bg-blue-500/20 backdrop-blur-xl border border-white/20 hover:bg-blue-500/30 shadow-[0_0_30px_rgba(59,130,246,0.3)] transition-all duration-300 hover:scale-110"

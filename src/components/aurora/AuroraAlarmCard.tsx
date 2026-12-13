@@ -108,14 +108,17 @@ const KeypadButton = ({
 	onClick,
 	special,
 	className,
+	"aria-label": ariaLabel,
 }: {
 	value: string | React.ReactNode;
 	onClick: () => void;
 	special?: boolean;
 	className?: string;
+	"aria-label"?: string;
 }) => (
 	<motion.button
 		type="button"
+		aria-label={ariaLabel}
 		whileTap={{ scale: 0.85, backgroundColor: "rgba(255,255,255,0.15)" }}
 		onClick={() => {
 			onClick();
@@ -307,7 +310,6 @@ export const AuroraAlarmCard: React.FC<AuroraAlarmCardProps> = ({
 	return (
 		<>
 			<motion.div
-				layoutId={`card-${entityId}`}
 				whileHover={{ scale: 1.02 }}
 				whileTap={{ scale: 0.96 }}
 				onClick={() => {
@@ -509,6 +511,7 @@ export const AuroraAlarmCard: React.FC<AuroraAlarmCardProps> = ({
 												onClick={() => handleDigit("0")}
 											/>
 											<KeypadButton
+												aria-label={isArmed ? "Disarm" : "Arm Away"}
 												value={
 													isArmed ? (
 														<Unlock className="w-6 h-6 text-emerald-400" />

@@ -162,36 +162,54 @@ export function AuroraCameraPlayer({
 				await pc.setLocalDescription(offer);
 				if (disposed || !offer.sdp) return;
 
-				unsubOffer = await connection.subscribeMessage<WebRtcOfferEvent>(
-					async (event) => {
-						if (disposed) return;
-						if (event.type === "session") {
-							sessionId = event.session_id;
-							for (const candidate of queuedCandidates.splice(0)) {
-								void connection.sendMessagePromise({
-									type: "camera/webrtc/candidate",
-									entity_id: entityId,
-									session_id: sessionId,
-									candidate: candidate.toJSON(),
+				let remoteDescriptionSet = false;
+				const pendingRemoteCandidates: RTCIceCandidateInit[] = [];
+
+				const subscription =
+					await connection.subscribeMessage<WebRtcOfferEvent>(
+						async (event) => {
+							if (disposed) return;
+							if (event.type === "session") {
+								sessionId = event.session_id;
+								for (const candidate of queuedCandidates.splice(0)) {
+									void connection.sendMessagePromise({
+										type: "camera/webrtc/candidate",
+										entity_id: entityId,
+										session_id: sessionId,
+										candidate: candidate.toJSON(),
+									});
+								}
+							} else if (event.type === "answer") {
+								await pc.setRemoteDescription({
+									type: "answer",
+									sdp: event.answer,
 								});
+								if (disposed) return;
+								remoteDescriptionSet = true;
+								for (const candidate of pendingRemoteCandidates.splice(0)) {
+									await pc.addIceCandidate(candidate);
+								}
+							} else if (event.type === "candidate") {
+								if (!remoteDescriptionSet) {
+									pendingRemoteCandidates.push(event.candidate);
+									return;
+								}
+								await pc.addIceCandidate(event.candidate);
+							} else if (event.type === "error") {
+								setFailedKeys((prev) => ({ ...prev, webrtc: streamKey }));
 							}
-						} else if (event.type === "answer") {
-							await pc.setRemoteDescription({
-								type: "answer",
-								sdp: event.answer,
-							});
-						} else if (event.type === "candidate") {
-							await pc.addIceCandidate(event.candidate);
-						} else if (event.type === "error") {
-							setFailedKeys((prev) => ({ ...prev, webrtc: streamKey }));
-						}
-					},
-					{
-						type: "camera/webrtc/offer",
-						entity_id: entityId,
-						offer: offer.sdp,
-					},
-				);
+						},
+						{
+							type: "camera/webrtc/offer",
+							entity_id: entityId,
+							offer: offer.sdp,
+						},
+					);
+				if (disposed) {
+					subscription();
+					return;
+				}
+				unsubOffer = subscription;
 			} catch {
 				if (!disposed) {
 					setFailedKeys((prev) => ({ ...prev, webrtc: streamKey }));

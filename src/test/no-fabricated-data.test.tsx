@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 // Canvas values are invisible to the DOM, so this pins the invariant at the
-// source: no live card may invent values. Only the top-level card files are
-// scanned; the energy view is out of scope for this plan.
-const cardSources = import.meta.glob("../components/aurora/Aurora*.tsx", {
+// source: no live card or view may invent values via Math.random.
+const cardSources = import.meta.glob("../components/aurora/**/*.tsx", {
 	query: "?raw",
 	import: "default",
 	eager: true,

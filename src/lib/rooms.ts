@@ -253,3 +253,28 @@ export function groupByRoom(
 
 	return rooms;
 }
+
+const SIDEBAR_ROOM_KEYS: Record<string, string> = {
+	"Living Room": "salon",
+	Kitchen: "cuisine",
+	Bedroom: "chambre",
+	Office: "bureau",
+};
+
+/**
+ * Matches a dashboard card's text (title / entity IDs) against a sidebar room tab
+ * using the bilingual room matchers defined in ROOMS.
+ */
+export function matchesSidebarRoom(
+	sidebarRoomId: string,
+	candidateText: string,
+): boolean {
+	if (sidebarRoomId === "Home") return true;
+	const lower = candidateText.toLowerCase();
+	const mappedKey = SIDEBAR_ROOM_KEYS[sidebarRoomId];
+	if (mappedKey) {
+		const def = ROOMS.find((room) => room.key === mappedKey);
+		if (def?.match.test(lower)) return true;
+	}
+	return lower.includes(sidebarRoomId.toLowerCase());
+}

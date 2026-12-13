@@ -116,6 +116,8 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 		[cover, entityId],
 	);
 
+	const isPointerDown = useRef(false);
+
 	if (!entityId) return null;
 
 	const entity = rawEntity ?? {
@@ -142,6 +144,7 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 	const isFullyOpen = displayClosure <= 1;
 
 	const handlePointerDown = (e: React.PointerEvent) => {
+		isPointerDown.current = true;
 		startDragY.current = e.clientY;
 		startDragClosure.current = displayClosure;
 		setIsDragging(false);
@@ -169,6 +172,8 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 	};
 
 	const handlePointerUp = (_e: React.PointerEvent) => {
+		if (!isPointerDown.current) return;
+		isPointerDown.current = false;
 		if (isDragging) {
 			commitClosure(displayClosure);
 			setIsDragging(false);
@@ -178,6 +183,17 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 			haptic.light();
 		}
 		setTimeout(() => setLocalClosure(null), 1000);
+	};
+
+	const handlePointerLeave = () => {
+		if (!isPointerDown.current) return;
+		isPointerDown.current = false;
+		if (isDragging) {
+			commitClosure(displayClosure);
+			setIsDragging(false);
+			haptic.success();
+			setTimeout(() => setLocalClosure(null), 1000);
+		}
 	};
 
 	const toggleCover = (e: React.MouseEvent) => {
@@ -203,7 +219,6 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 	return (
 		<>
 			<motion.div
-				layoutId={`card-${entityId}`}
 				initial={{ opacity: 0, scale: 0.96 }}
 				animate={{ opacity: 1, scale: 1 }}
 				transition={{ duration: 0.4 }}
@@ -211,7 +226,8 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 				onPointerDown={handlePointerDown}
 				onPointerMove={handlePointerMove}
 				onPointerUp={handlePointerUp}
-				onPointerLeave={handlePointerUp}
+				onPointerLeave={handlePointerLeave}
+				onPointerCancel={handlePointerLeave}
 			>
 				<motion.div
 					whileHover={{ scale: 1.02 }}

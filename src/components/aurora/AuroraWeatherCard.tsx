@@ -564,12 +564,12 @@ export function AuroraWeatherCard({
 
 							{/* Right: Min/Max or Humidity */}
 							<div className="flex flex-col items-end gap-1">
-								{humidity && (
+								{humidity !== undefined && (
 									<div className="flex items-center gap-1.5 text-xs text-white/70 bg-white/5 px-2 py-1 rounded-md">
 										<Droplets className="w-3 h-3 text-blue-300" /> {humidity}%
 									</div>
 								)}
-								{wind && (
+								{wind !== undefined && (
 									<div className="flex items-center gap-1.5 text-xs text-white/70 bg-white/5 px-2 py-1 rounded-md">
 										<Wind className="w-3 h-3 text-teal-300" /> {wind}
 									</div>

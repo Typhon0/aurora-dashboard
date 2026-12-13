@@ -593,10 +593,18 @@ export const AuroraLightCard: React.FC<Props> = ({
 									</div>
 
 									<div className="space-y-3">
-										<label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">
-											Behavior
-										</label>
-										<div className="bg-white/5 rounded-2xl overflow-hidden border border-white/5 divide-y divide-white/5">
+										<div className="flex items-center justify-between">
+											<label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">
+												Behavior
+											</label>
+											<span className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-zinc-400 border border-white/10">
+												Coming soon
+											</span>
+										</div>
+										<div
+											aria-disabled="true"
+											className="bg-white/5 rounded-2xl overflow-hidden border border-white/5 divide-y divide-white/5 opacity-50 pointer-events-none select-none"
+										>
 											<div className="p-4 flex justify-between items-center">
 												<span className="text-sm font-medium">
 													Adaptive Lighting
@@ -609,19 +617,22 @@ export const AuroraLightCard: React.FC<Props> = ({
 												<span className="text-sm font-medium">
 													Default Brightness
 												</span>
-												<span className="text-sm text-zinc-400">80%</span>
+												<span className="text-sm text-zinc-400">—</span>
 											</div>
 										</div>
 									</div>
 
-									<div className="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex gap-3 items-start">
+									<div
+										aria-disabled="true"
+										className="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex gap-3 items-start opacity-60"
+									>
 										<Activity className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
 										<div className="space-y-1">
 											<p className="text-sm font-medium text-blue-100">
-												Energy Monitoring
+												Energy Monitoring • Coming soon
 											</p>
 											<p className="text-xs text-blue-200/60 leading-relaxed">
-												This device consumed 0.4kWh today.
+												Link an energy sensor to track daily consumption.
 											</p>
 										</div>
 									</div>

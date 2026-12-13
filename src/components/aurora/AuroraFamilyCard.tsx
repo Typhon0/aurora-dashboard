@@ -502,7 +502,7 @@ export const AuroraFamilyCard: React.FC<AuroraFamilyCardProps> = ({
 
 											{/* Pin Stick */}
 											<div className="w-0.5 h-4 bg-white/30 -mt-1" />
-											<div className="w-2 h-1 rounded-full bg-black/50 blur-[2px]" />
+											<div className="w-2 h-1 rounded-full bg-black/45" />
 										</motion.div>
 									</Marker>
 								))}

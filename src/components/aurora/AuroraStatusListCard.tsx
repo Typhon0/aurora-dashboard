@@ -22,6 +22,7 @@ function StatusChip({ entityId }: { entityId: EntityName }) {
 			icon={entityIcon(
 				entity.entity_id,
 				String(entity.attributes.device_class ?? ""),
+				entity.attributes.icon,
 			)}
 			label={entity.attributes.friendly_name || entityId}
 			value={labelFor({

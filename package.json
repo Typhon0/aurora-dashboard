@@ -11,7 +11,7 @@
 		"typecheck": "tsc -b --noEmit",
 		"build": "tsc -b --noEmit && vite build",
 		"postbuild": "node scripts/assert-no-demo-bundle.mjs",
-		"preview": "vite preview --host",
+		"preview": "npm run build && vite preview --host",
 		"check": "biome check src/ vite.config.ts vitest.config.ts",
 		"check:write": "biome check --write src/ vite.config.ts vitest.config.ts",
 		"test": "vitest run"
@@ -32,7 +32,6 @@
 		"date-fns": "^4.4.0",
 		"echarts": "^6.0.0",
 		"echarts-for-react": "^3.0.5",
-		"framer-motion": "^12.23.26",
 		"home-assistant-js-websocket": "^9.10.0",
 		"lodash-es": "^4.17.23",
 		"lucide-react": "^0.561.0",
@@ -45,7 +44,6 @@
 		"react-grid-layout": "^2.0.0",
 		"react-map-gl": "^8.1.0",
 		"react-resizable": "^3.2.0",
-		"rollup-plugin-visualizer": "^6.0.5",
 		"sonner": "^2.0.7",
 		"tailwind-merge": "^3.4.0",
 		"three": "^0.187.0"
@@ -62,6 +60,7 @@
 		"@types/three": "^0.187.0",
 		"@vitejs/plugin-react": "^6.3.1",
 		"jsdom": "^31.2.0",
+		"rollup-plugin-visualizer": "^6.0.5",
 		"tailwindcss": "^4.3.5",
 		"typescript": "^7.0.2",
 		"vite": "^8.4.2",

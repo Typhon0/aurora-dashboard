@@ -1,8 +1,15 @@
+import { type EntityName, useEntity } from "@hakit/core";
 import { Flame, Gauge, TrendingUp, Wallet } from "lucide-react";
 import type React from "react";
+import {
+	type EnergyConfig,
+	parseEnergyKwh,
+	parsePowerWatts,
+} from "../../../lib/energyConfig";
 import { cn } from "../../../lib/utils";
 
-// --- KPI Card Wrapper ---
+const UNSET_ENTITY = "__unset__.sensor" as EntityName;
+
 const KPICard = ({
 	className,
 	title,
@@ -12,14 +19,13 @@ const KPICard = ({
 	className?: string;
 	title: string;
 	children: React.ReactNode;
-	delay?: number;
 	onClick?: () => void;
 }) => {
 	return (
 		<div
 			onClick={onClick}
 			className={cn(
-				"relative p-5 rounded-3xl bg-zinc-900/40 backdrop-blur-3xl border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] flex flex-col gap-3 overflow-hidden",
+				"relative min-w-0 p-4 sm:p-5 rounded-3xl bg-zinc-900/40 backdrop-blur-3xl border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] flex flex-col gap-3 overflow-hidden",
 				onClick &&
 					"cursor-pointer hover:bg-white/5 hover:border-white/20 transition-colors active:scale-[0.98]",
 				className,
@@ -35,25 +41,96 @@ const KPICard = ({
 	);
 };
 
-export function EnergyKPICards({ onBillClick }: { onBillClick?: () => void }) {
+export function EnergyKPICards({
+	config,
+	onBillClick,
+}: {
+	config: EnergyConfig;
+	onBillClick?: () => void;
+}) {
+	const gridPower = useEntity(config.gridPowerEntity ?? UNSET_ENTITY, {
+		returnNullIfNotFound: true,
+	});
+	const gridEnergy = useEntity(config.gridEnergyEntity ?? UNSET_ENTITY, {
+		returnNullIfNotFound: true,
+	});
+	const solarPower = useEntity(config.solarPowerEntity ?? UNSET_ENTITY, {
+		returnNullIfNotFound: true,
+	});
+	const gasEntity = useEntity(config.gasEntity ?? UNSET_ENTITY, {
+		returnNullIfNotFound: true,
+	});
+
+	const gridWatts = config.gridPowerEntity
+		? parsePowerWatts(gridPower ?? undefined)
+		: null;
+	const solarWatts = config.solarPowerEntity
+		? parsePowerWatts(solarPower ?? undefined)
+		: null;
+	const totalWatts =
+		gridWatts !== null || solarWatts !== null
+			? (gridWatts ?? 0) + (solarWatts ?? 0)
+			: null;
+
+	const energyKwh = config.gridEnergyEntity
+		? parseEnergyKwh(gridEnergy ?? undefined)
+		: null;
+	const gasReading =
+		config.gasEntity && gasEntity
+			? Number.parseFloat(gasEntity.state)
+			: Number.NaN;
+	const gasValue = Number.isFinite(gasReading) ? gasReading : null;
+	const gasUnit = String(gasEntity?.attributes?.unit_of_measurement ?? "m³");
+
+	const dailyElecCost =
+		energyKwh !== null ? energyKwh * config.electricityRate : 0;
+	const dailyGasCost = gasValue !== null ? gasValue * config.gasRate : 0;
+	const hasCostData = energyKwh !== null || gasValue !== null;
+	const todayCost = dailyElecCost + dailyGasCost;
+	const hourlyRate =
+		gridWatts !== null ? (gridWatts / 1000) * config.electricityRate : null;
+
+	const now = new Date();
+	const daysInMonth = new Date(
+		now.getFullYear(),
+		now.getMonth() + 1,
+		0,
+	).getDate();
+	const projectedMonthly = hasCostData ? todayCost * daysInMonth : null;
+	const budgetPct =
+		projectedMonthly !== null && config.monthlyBudget > 0
+			? Math.min(
+					100,
+					Math.round((projectedMonthly / config.monthlyBudget) * 100),
+				)
+			: 0;
+	const gaugeDash =
+		totalWatts !== null
+			? Math.min(100, Math.max(0, Math.round(totalWatts / 50)))
+			: 0;
+
 	return (
-		<div className="grid grid-cols-4 gap-6 w-full h-40">
+		<div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6 w-full auto-rows-[minmax(130px,auto)] lg:h-40">
 			{/* 1. Real-Time Power Gauge */}
-			<KPICard title="Real-Time Power" delay={0.1}>
+			<KPICard title="Real-Time Power">
 				<div className="flex items-end justify-between">
 					<div>
 						<div className="flex items-baseline gap-1">
 							<span className="text-4xl font-light text-white tracking-tighter">
-								450
+								{totalWatts !== null ? Math.round(totalWatts) : "--"}
 							</span>
 							<span className="text-sm font-medium text-zinc-500">W</span>
 						</div>
 						<div className="text-[10px] text-zinc-500 mt-1 flex gap-2">
-							<span>Grid: 450W</span>
-							<span className="text-green-500/50">Solar: 0W</span>
+							<span>
+								Grid: {gridWatts !== null ? `${Math.round(gridWatts)}W` : "--"}
+							</span>
+							<span className="text-green-500/70">
+								Solar:{" "}
+								{solarWatts !== null ? `${Math.round(solarWatts)}W` : "--"}
+							</span>
 						</div>
 					</div>
-					{/* Simple CSS Radial Gauge Visual */}
 					<div className="relative w-16 h-16 flex items-center justify-center">
 						<svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
 							<path
@@ -65,7 +142,7 @@ export function EnergyKPICards({ onBillClick }: { onBillClick?: () => void }) {
 							/>
 							<path
 								className="text-amber-500 drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]"
-								strokeDasharray="30, 100"
+								strokeDasharray={`${gaugeDash}, 100`}
 								d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
 								fill="none"
 								stroke="currentColor"
@@ -78,18 +155,21 @@ export function EnergyKPICards({ onBillClick }: { onBillClick?: () => void }) {
 			</KPICard>
 
 			{/* 2. Today's Cost Ticker */}
-			<KPICard title="Today's Cost" delay={0.2}>
+			<KPICard title="Estimated Cost">
 				<div className="flex items-end justify-between">
 					<div>
 						<div className="flex items-baseline gap-1">
 							<span className="text-4xl font-light text-white tracking-tighter">
-								€2.45
+								{config.currency}
+								{todayCost.toFixed(2)}
 							</span>
 						</div>
 						<div className="flex items-center gap-1.5 mt-2 px-2 py-1 rounded-full bg-red-500/10 border border-red-500/20 w-fit">
 							<Flame className="w-3 h-3 text-red-500 fill-red-500" />
 							<span className="text-[10px] text-red-300 font-medium">
-								€1.20 / hour
+								{hourlyRate !== null
+									? `${config.currency}${hourlyRate.toFixed(2)} / hour`
+									: `${config.currency}0.00 / hour`}
 							</span>
 						</div>
 					</div>
@@ -100,75 +180,60 @@ export function EnergyKPICards({ onBillClick }: { onBillClick?: () => void }) {
 			</KPICard>
 
 			{/* 3. Gas Tracker */}
-			<KPICard title="Gas Usage" delay={0.3}>
+			<KPICard title="Gas Usage">
 				<div className="flex flex-col gap-1">
 					<div className="flex items-baseline gap-1">
 						<span className="text-4xl font-light text-white tracking-tighter">
-							1.2
+							{gasValue !== null ? gasValue.toFixed(1) : "--"}
 						</span>
-						<span className="text-sm font-medium text-zinc-500">m³</span>
+						<span className="text-sm font-medium text-zinc-500">{gasUnit}</span>
 					</div>
-					<div className="flex justify-between items-end">
-						<span className="text-xs text-zinc-500">~ 13.4 kWh</span>
-						<div className="flex items-center gap-1 text-xs text-emerald-400">
-							<TrendingUp className="w-3 h-3 rotate-180" />
-							<span>-12% vs yest.</span>
+					<div className="flex justify-between items-end mt-1">
+						<span className="text-xs text-zinc-500">
+							{gasValue !== null
+								? `${config.currency}${dailyGasCost.toFixed(2)} est.`
+								: "Not configured"}
+						</span>
+						<div className="flex items-center gap-1 text-xs text-zinc-400">
+							<TrendingUp className="w-3 h-3" />
+							<span>
+								Tariff {config.currency}
+								{config.gasRate.toFixed(2)}
+							</span>
 						</div>
-					</div>
-					{/* Mini sparkline bar */}
-					<div className="flex gap-0.5 items-end h-8 mt-1 opacity-50">
-						{[
-							{ id: "h0", h: 4 },
-							{ id: "h1", h: 6 },
-							{ id: "h2", h: 3 },
-							{ id: "h3", h: 5 },
-							{ id: "h4", h: 8 },
-							{ id: "h5", h: 4 },
-							{ id: "h6", h: 3 },
-							{ id: "h7", h: 2 },
-							{ id: "h8", h: 4 },
-							{ id: "h9", h: 5 },
-						].map((bar) => (
-							<div
-								key={bar.id}
-								className="flex-1 bg-white/20 rounded-t-sm"
-								style={{ height: `${bar.h * 10}%` }}
-							/>
-						))}
 					</div>
 				</div>
 			</KPICard>
 
 			{/* 4. Bill Projector */}
-			<KPICard title="Projected Bill" delay={0.4} onClick={onBillClick}>
+			<KPICard title="Projected Bill" onClick={onBillClick}>
 				<div className="flex flex-col gap-3">
 					<div className="flex justify-between items-end">
 						<div className="flex flex-col">
-							<span className="text-sm text-zinc-400">On track for</span>
+							<span className="text-sm text-zinc-400">Monthly est.</span>
 							<span className="text-2xl font-light text-white">
-								€145 <span className="text-sm text-zinc-500">±€10</span>
+								{projectedMonthly !== null
+									? `${config.currency}${projectedMonthly.toFixed(0)}`
+									: `${config.currency}0`}
 							</span>
 						</div>
 						<div className="text-right">
 							<span className="text-xs text-zinc-500">Budget</span>
-							<div className="text-sm text-white/80">€160.00</div>
+							<div className="text-sm text-white/80">
+								{config.currency}
+								{config.monthlyBudget.toFixed(2)}
+							</div>
 						</div>
 					</div>
-					{/* Progress Bar */}
 					<div className="relative h-2 w-full bg-white/5 rounded-full overflow-hidden">
 						<div
 							className="absolute top-0 left-0 h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full"
-							style={{ width: "72%" }}
-						/>
-						{/* Projected marker */}
-						<div
-							className="absolute top-0 h-full w-0.5 bg-white/50"
-							style={{ left: "90%" }}
+							style={{ width: `${budgetPct}%` }}
 						/>
 					</div>
 					<div className="flex justify-between text-[10px] text-zinc-500 uppercase">
-						<span>Current</span>
-						<span>Forecast</span>
+						<span>{budgetPct}% of budget</span>
+						<span>Details</span>
 					</div>
 				</div>
 			</KPICard>

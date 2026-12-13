@@ -96,7 +96,7 @@ const GaugeVisual = ({
 			</svg>
 
 			<div
-				className="absolute inset-0 rounded-full blur-xl opacity-20"
+				className="absolute inset-0 rounded-full opacity-20"
 				style={{
 					background: `radial-gradient(circle, ${color} 0%, transparent 70%)`,
 				}}
@@ -208,7 +208,6 @@ export const AuroraGaugeCard: React.FC<AuroraGaugeCardProps> = ({
 	return (
 		<>
 			<motion.div
-				layoutId={`card-${entityId}`}
 				whileHover={{ scale: 1.02 }}
 				whileTap={{ scale: 0.96 }}
 				onClick={() => {

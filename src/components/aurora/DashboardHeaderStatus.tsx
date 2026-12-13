@@ -147,7 +147,7 @@ function LiveWeatherPill({
 					onOpenChange(true);
 					onVibrate?.();
 				}}
-				className="flex items-center gap-3 px-4 py-2 rounded-full bg-zinc-900/90 border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-zinc-800/90 transition-colors cursor-pointer"
+				className="flex items-center gap-2 sm:gap-3 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full bg-zinc-900/90 border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-zinc-800/90 transition-colors cursor-pointer"
 			>
 				<div className="p-1.5 bg-orange-500/10 rounded-full">
 					<WeatherConditionIcon condition={condition} className="w-4 h-4" />
@@ -361,54 +361,66 @@ function NextCalendarPill({ entityId }: NextCalendarPillProps) {
 
 	useEffect(() => {
 		let cancelled = false;
-		const now = new Date();
-		calendarSvc
-			.getEvents<
-				Record<string, { events?: Array<{ summary?: string; start?: string }> }>
-			>({
-				target: entityId,
-				serviceData: {
-					start_date_time: now.toISOString(),
-					duration: { days: 7 },
-				},
-				returnResponse: true,
-			})
-			.then((res) => {
-				if (cancelled) return;
-				const bucket = res?.response?.[entityId];
-				const first = bucket?.events?.[0];
-				if (!first?.summary) {
-					setNextEvent(null);
-					return;
-				}
-				const dt = first.start ? new Date(first.start) : null;
-				const timeLabel =
-					dt && !Number.isNaN(dt.getTime())
-						? dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-						: "Upcoming";
-				setNextEvent({ summary: first.summary, timeLabel });
-			})
-			.catch(() => {
-				if (!cancelled) setNextEvent(null);
-			});
+		const fetchNextEvent = () => {
+			const now = new Date();
+			calendarSvc
+				.getEvents<
+					Record<
+						string,
+						{ events?: Array<{ summary?: string; start?: string }> }
+					>
+				>({
+					target: entityId,
+					serviceData: {
+						start_date_time: now.toISOString(),
+						duration: { days: 7 },
+					},
+					returnResponse: true,
+				})
+				.then((res) => {
+					if (cancelled) return;
+					const bucket = res?.response?.[entityId];
+					const first = bucket?.events?.[0];
+					if (!first?.summary) {
+						setNextEvent(null);
+						return;
+					}
+					const dt = first.start ? new Date(first.start) : null;
+					const timeLabel =
+						dt && !Number.isNaN(dt.getTime())
+							? dt.toLocaleTimeString([], {
+									hour: "2-digit",
+									minute: "2-digit",
+								})
+							: "Upcoming";
+					setNextEvent({ summary: first.summary, timeLabel });
+				})
+				.catch(() => {
+					if (!cancelled) setNextEvent(null);
+				});
+		};
+
+		fetchNextEvent();
+		const interval = setInterval(fetchNextEvent, 5 * 60_000);
 
 		return () => {
 			cancelled = true;
+			clearInterval(interval);
 		};
 	}, [calendarSvc, entityId]);
 
 	if (!nextEvent) return null;
 
 	return (
-		<div className="flex items-center gap-3 px-4 py-2 rounded-full bg-zinc-900/90 border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+		<div className="flex items-center gap-2 sm:gap-3 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full bg-zinc-900/90 border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
 			<div className="p-1.5 bg-blue-500/20 rounded-full">
 				<Calendar className="w-4 h-4 text-blue-400" />
 			</div>
 			<div className="flex flex-col leading-none">
-				<span className="text-sm font-medium text-white/90 truncate max-w-[160px]">
+				<span className="text-sm font-medium text-white/90 truncate max-w-[110px] sm:max-w-[160px]">
 					{nextEvent.timeLabel}
 				</span>
-				<span className="text-[10px] text-white/50 truncate max-w-[160px]">
+				<span className="text-[10px] text-white/50 truncate max-w-[110px] sm:max-w-[160px]">
 					{nextEvent.summary}
 				</span>
 			</div>
@@ -443,7 +455,7 @@ export function DashboardHeaderStatus({
 		| undefined;
 
 	return (
-		<div className="fixed top-6 right-6 flex items-center gap-4 z-50">
+		<div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 mb-4 md:mb-0 md:fixed md:top-6 md:right-6 md:gap-4 z-40">
 			{primaryWeather && (
 				<AuroraErrorBoundary
 					label="Weather"

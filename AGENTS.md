@@ -27,3 +27,11 @@ Every new view, modal, card, or chart MUST respect these rules while preserving 
    - Never subscribe to the full `state.entities` dictionary directly in a render hook without a domain-scoped primitive selector (see `src/hooks/useEntitiesByDomain.ts`).
    - Add `[contain:content]` and `will-change-[scroll-position]` to scrollable lists/tables inside analytical views so scrolling does not repaint sibling charts.
    - Reserve infinite CSS animations (`animate-pulse`, `animate-ping`, `animate-spin`) for critical live states (triggered alarm, active fan); do not use them decoratively.
+
+## Preview Server
+
+`pnpm preview` builds, then serves `dist` on port 3500 (`strictPort`). It serves built files only, so a live instance keeps serving the previous bundle:
+
+- **Restart the preview after every change** to `src/`, `index.html`, `vite.config.ts` or the build scripts, before reviewing anything in it. Editing a file is not enough.
+- Stop the old process first: Vite refuses a second preview for the same project (`Found another Vite preview process for this project`), and a rebuild alone leaves the old server running. `pkill -f "vite\.js preview"` stops the node process that holds the port (the `sh -c vite preview` wrapper goes with it); then `pnpm preview` again.
+- Confirm what it actually serves before trusting a visual check: `curl -s http://localhost:3500/ | grep -o 'assets/index-[^"]*\.js'` must match `ls dist/assets/index-*.js`.

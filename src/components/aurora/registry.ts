@@ -25,7 +25,6 @@ export * from "./AuroraPictureCard";
 export * from "./AuroraSceneCard";
 export * from "./AuroraSelectCard";
 export * from "./AuroraSensorCard";
-export * from "./AuroraSidebarCard";
 export * from "./AuroraStatusListCard";
 export * from "./AuroraSwitchCard";
 export * from "./AuroraTimeCard";

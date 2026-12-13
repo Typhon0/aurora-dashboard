@@ -1,6 +1,10 @@
 import type { HassEntity } from "home-assistant-js-websocket";
 import { describe, expect, it } from "vitest";
-import { buildDashboardFromEntities } from "@/lib/dashboardBuilder";
+import {
+	buildDashboardFromEntities,
+	buildFirstRunDashboard,
+	buildRoomWallDashboard,
+} from "@/lib/dashboardBuilder";
 
 const entity = (
 	entityId: string,
@@ -40,7 +44,7 @@ describe("buildDashboardFromEntities", () => {
 		expect(rooms.map((c) => c.title)).toEqual(["Salon", "Bureau", "Cuisine"]);
 		expect(rooms[0]).toMatchObject({
 			subtitle: "Ambiance & chauffage",
-			size: "bigsquare",
+			size: "tall",
 		});
 		expect(rooms[0].entityIds).toEqual(["light.lampe_salon"]);
 
@@ -106,6 +110,76 @@ describe("buildDashboardFromEntities", () => {
 		const cards = build(many);
 		expect(cards.length).toBeLessThanOrEqual(28);
 		expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
+		expect(cards[0].type).toBe("time");
+	});
+});
+
+describe("buildRoomWallDashboard", () => {
+	const wall = () =>
+		buildRoomWallDashboard(
+			Object.fromEntries(
+				[
+					entity("weather.home"),
+					entity("light.lampe_salon"),
+					entity("light.lampe_bureau"),
+					entity("sensor.cuisine_temperature", "21.5", {
+						device_class: "temperature",
+					}),
+					entity("light.lampe_chambre"),
+					entity("light.lampe_buanderie"),
+					entity("light.lampe_sejour"),
+					entity("switch.prise_tesla", "off"),
+					entity("person.emma", "home"),
+				].map((item) => [item.entity_id, item]),
+			),
+		);
+
+	it("fills the 8-column wall with eight 2×3 room cards", () => {
+		const cards = wall();
+
+		expect(cards.map((card) => card.type)).toEqual(
+			Array.from({ length: 8 }, () => "area"),
+		);
+		expect(cards.every((card) => card.size === "tall")).toBe(true);
+		expect(cards.map((card) => card.title)).toEqual([
+			"Salon",
+			"Bureau",
+			"Cuisine",
+			"Chambre",
+			"Buanderie",
+			"Média",
+			"Énergie",
+			"Maison",
+		]);
+	});
+
+	it("leaves the non-room cards to the full dashboard preset", () => {
+		const types = wall().map((card) => card.type);
+		expect(types).not.toContain("time");
+		expect(types).not.toContain("weather");
+	});
+});
+
+describe("buildFirstRunDashboard", () => {
+	it("opens on the room wall when the home names its rooms", () => {
+		const cards = buildFirstRunDashboard({
+			"light.lampe_salon": entity("light.lampe_salon"),
+			"light.lampe_bureau": entity("light.lampe_bureau"),
+			"weather.home": entity("weather.home"),
+		});
+
+		expect(cards.map((card) => card.type)).toEqual(["area", "area"]);
+	});
+
+	it("falls back to the domain dashboard when no room is recognisable", () => {
+		const cards = buildFirstRunDashboard({
+			"light.lamp_a": entity("light.lamp_a"),
+			"climate.boiler": entity("climate.boiler", "heat"),
+			"camera.gate": entity("camera.gate"),
+		});
+
+		expect(cards.length).toBeGreaterThan(0);
+		expect(cards.map((card) => card.type)).not.toContain("area");
 		expect(cards[0].type).toBe("time");
 	});
 });

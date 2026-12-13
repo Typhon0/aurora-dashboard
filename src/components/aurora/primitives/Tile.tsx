@@ -1,7 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "../../../lib/utils";
-import { type BadgeTone, IconBadge } from "./IconBadge";
 import { RingGauge } from "./RingGauge";
 
 export interface TileProps {
@@ -17,9 +16,9 @@ export interface TileProps {
 	className?: string;
 }
 
-function toneFor(active?: boolean, disabled?: boolean): BadgeTone {
-	if (disabled) return "offline";
-	return active ? "active" : "muted";
+function iconColorFor(active?: boolean, disabled?: boolean): string {
+	if (disabled) return "text-zinc-600";
+	return active ? "text-amber-300" : "text-zinc-400";
 }
 
 /**
@@ -29,7 +28,7 @@ function toneFor(active?: boolean, disabled?: boolean): BadgeTone {
 export function Tile({
 	label,
 	value,
-	icon,
+	icon: Icon,
 	photo,
 	badge,
 	ring,
@@ -45,10 +44,10 @@ export function Tile({
 			onClick={onClick}
 			aria-label={`${label} ${value}`}
 			className={cn(
-				"flex flex-col gap-2 rounded-2xl p-3 text-left",
-				"bg-white/5 ring-1 ring-white/10 ring-inset transition-colors",
-				active && "bg-white/10",
-				onClick && !disabled && "cursor-pointer hover:bg-white/10",
+				"flex h-full min-w-0 flex-col justify-between gap-2 rounded-2xl p-2.5 sm:p-3.5 text-left",
+				"bg-white/[0.06] ring-1 ring-white/[0.08] ring-inset transition-colors",
+				active && "bg-white/[0.12] ring-white/15",
+				onClick && !disabled && "cursor-pointer hover:bg-white/[0.11]",
 				disabled && "opacity-60",
 				className,
 			)}
@@ -60,11 +59,14 @@ export function Tile({
 						alt={label}
 						className="h-9 w-9 rounded-full object-cover"
 					/>
-				) : icon ? (
-					<IconBadge icon={icon} tone={toneFor(active, disabled)} size="md" />
+				) : Icon ? (
+					<Icon
+						className={cn("h-6 w-6 shrink-0", iconColorFor(active, disabled))}
+						aria-hidden="true"
+					/>
 				) : null}
 				{badge ? (
-					<span className="rounded-full bg-black/40 px-1.5 py-0.5 text-[10px] font-medium text-white/70">
+					<span className="ml-auto shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium tabular-nums whitespace-nowrap text-white/80">
 						{badge}
 					</span>
 				) : null}
@@ -92,6 +94,16 @@ export function Tile({
 	);
 }
 
-export function TileGrid({ children }: { children: ReactNode }) {
-	return <div className="grid grid-cols-2 gap-3">{children}</div>;
+export function TileGrid({
+	children,
+	className,
+}: {
+	children: ReactNode;
+	className?: string;
+}) {
+	return (
+		<div className={cn("grid grid-cols-2 gap-2 sm:gap-2.5", className)}>
+			{children}
+		</div>
+	);
 }

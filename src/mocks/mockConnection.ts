@@ -275,8 +275,10 @@ export function createMockConnection(
 					callback as (r: unknown) => void,
 				);
 				if (override instanceof Promise) {
-					await override;
-					return async () => {};
+					const resolved = await override;
+					return typeof resolved === "function"
+						? (resolved as () => Promise<void>)
+						: async () => {};
 				}
 				if (override !== undefined) {
 					callback(override as Result);

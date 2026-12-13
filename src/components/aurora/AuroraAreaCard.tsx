@@ -1,13 +1,17 @@
 // src/components/aurora/AuroraAreaCard.tsx
 import { type EntityName, useEntity } from "@hakit/core";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { RoomEntityCell } from "../../lib/domainCards";
+import { resolveTemperaturePairs } from "../../lib/roomPairs";
 import { describeRoomStatus } from "../../lib/roomStatus";
 import { cn } from "../../lib/utils";
-import { Card } from "../ui/card";
 import { AuroraRoomSheet } from "./AuroraRoomSheet";
 import { SectionHeader } from "./primitives/SectionHeader";
 import { TileGrid } from "./primitives/Tile";
-import { RoomTile } from "./RoomTile";
+import type { TileMetricStyle } from "./RoomTile";
+
+/** A 2×3 card holds four cells; the rest wait in the room sheet. */
+const DEFAULT_MAX_VISIBLE_TILES = 4;
 
 interface Props {
 	title: string;
@@ -15,6 +19,8 @@ interface Props {
 	statusEntityId?: string;
 	targetEntityId?: string;
 	entityIds: EntityName[];
+	metricStyle?: TileMetricStyle;
+	maxVisibleTiles?: number;
 	className?: string;
 }
 
@@ -44,17 +50,23 @@ export function AuroraAreaCard({
 	statusEntityId,
 	targetEntityId,
 	entityIds,
+	metricStyle = "ring",
+	maxVisibleTiles = DEFAULT_MAX_VISIBLE_TILES,
 	className,
 }: Props) {
 	const [open, setOpen] = useState(false);
 	const status = useRoomStatus(statusEntityId, targetEntityId);
+	const pairs = useMemo(() => resolveTemperaturePairs(entityIds), [entityIds]);
+	const visibleEntityIds = entityIds.slice(0, Math.max(0, maxVisibleTiles));
 
 	return (
 		<>
-			<Card
+			<section
+				aria-label={title}
 				className={cn(
-					"h-full flex flex-col gap-0 border-0 p-5 overflow-hidden",
-					"bg-white/[0.03] backdrop-blur-xl",
+					"h-full min-w-0 flex flex-col gap-0",
+					// The cards are the only surface: a border, a radius and a pad
+					// here would read as one card holding four cards.
 					className,
 				)}
 			>
@@ -65,20 +77,25 @@ export function AuroraAreaCard({
 					onOpen={entityIds.length > 0 ? () => setOpen(true) : undefined}
 				/>
 
-				{entityIds.length === 0 ? (
-					<div className="mt-4 rounded-xl border border-dashed border-white/10 py-6 text-center text-xs italic text-white/40">
+				{visibleEntityIds.length === 0 ? (
+					<div className="mt-4 rounded-2xl border border-dashed border-white/10 py-6 text-center text-xs italic text-white/40">
 						No entities
 					</div>
 				) : (
-					<div className="mt-4">
-						<TileGrid>
-							{entityIds.map((id) => (
-								<RoomTile key={id} entityId={id} />
+					<div className="mt-4 min-h-0 flex-1">
+						<TileGrid className="h-full grid-rows-2">
+							{visibleEntityIds.map((id) => (
+								<RoomEntityCell
+									key={id}
+									entityId={id}
+									metricStyle={metricStyle}
+									pairedTempEntityId={pairs.get(id) as EntityName | undefined}
+								/>
 							))}
 						</TileGrid>
 					</div>
 				)}
-			</Card>
+			</section>
 
 			<AuroraRoomSheet
 				open={open}
@@ -87,6 +104,7 @@ export function AuroraAreaCard({
 				subtitle={subtitle}
 				status={status || undefined}
 				entityIds={entityIds}
+				metricStyle={metricStyle}
 			/>
 		</>
 	);

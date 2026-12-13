@@ -219,6 +219,7 @@ pnpm typecheck   # tsc -b --noEmit
 pnpm check       # biome check src/ vite.config.ts vitest.config.ts
 pnpm test        # vitest run
 pnpm build       # typecheck + vite build + demo-chunk guard
+pnpm preview     # build, then serve dist on :3500 like the kiosk
 ```
 
 ## Appendix: Vite Template Notes

@@ -155,8 +155,12 @@ export const AuroraTimerCard: React.FC<AuroraTimerCardProps> = ({
 	};
 
 	const onPointerUp = (e: React.PointerEvent) => {
+		if (!isDragging) return;
 		setIsDragging(false);
-		(e.target as Element).releasePointerCapture(e.pointerId);
+		const el = e.target as Element;
+		if (el.hasPointerCapture?.(e.pointerId)) {
+			el.releasePointerCapture(e.pointerId);
+		}
 		haptic.click();
 	};
 
@@ -176,7 +180,6 @@ export const AuroraTimerCard: React.FC<AuroraTimerCardProps> = ({
 	return (
 		<>
 			<motion.div
-				layoutId={`card-${entityId}`}
 				whileHover={{ scale: 1.02 }}
 				whileTap={{ scale: 0.96 }}
 				onClick={() => {

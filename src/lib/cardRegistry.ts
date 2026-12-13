@@ -328,7 +328,7 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		icon: LayoutGrid,
 		domain: "*",
 		selectionMode: "multi",
-		defaultSize: "bigsquare",
+		defaultSize: "tall",
 	},
 	{
 		type: "family",

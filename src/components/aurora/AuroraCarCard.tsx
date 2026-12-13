@@ -1,4 +1,4 @@
-import { type EntityName, useEntity, useService, useStore } from "@hakit/core";
+import { type EntityName, useService, useStore } from "@hakit/core";
 import {
 	BatteryCharging,
 	Car,
@@ -13,6 +13,7 @@ import type React from "react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "../../lib/utils";
+import { getVehicleSignature, resolveVehicleSnapshot } from "../../lib/vehicle";
 import {
 	Dialog,
 	DialogContent,
@@ -91,15 +92,6 @@ const TireWidget = ({
 	);
 };
 
-const toNum = (v: unknown): number | undefined => {
-	if (typeof v === "number" && Number.isFinite(v)) return v;
-	if (typeof v === "string" && v.trim() !== "") {
-		const n = Number(v);
-		return Number.isFinite(n) ? n : undefined;
-	}
-	return undefined;
-};
-
 export const AuroraCarCard: React.FC<AuroraCarCardProps> = ({
 	entityId,
 	relatedEntityIds,
@@ -107,7 +99,6 @@ export const AuroraCarCard: React.FC<AuroraCarCardProps> = ({
 	carImage = "https://images.unsplash.com/photo-1617788138017-80ad40651399?q=80&w=1000&auto=format&fit=crop",
 	carName,
 }) => {
-	const primaryEntity = useEntity(entityId, { returnNullIfNotFound: true });
 	const lockService = useService("lock");
 	const switchService = useService("switch");
 	const climateService = useService("climate");
@@ -118,122 +109,48 @@ export const AuroraCarCard: React.FC<AuroraCarCardProps> = ({
 		"controls" | "charging" | "climate"
 	>("controls");
 
-	// Resolve companion entity IDs from explicit links or shared vehicle name stem (e.g. "demo_car")
-	const entityStem =
-		entityId.split(".")[1]?.split("_").slice(0, 2).join("_") ?? "";
-	const relatedKey = relatedEntityIds?.join(",") ?? "";
-
-	const companionSignature = useStore((s) => {
-		const entities = s.entities;
-		if (!entities) return "[]";
-		const candidates = relatedKey
-			? relatedKey.split(",")
-			: entityStem
-				? Object.keys(entities).filter(
-						(id) => id !== entityId && id.includes(entityStem),
-					)
-				: [];
-		return JSON.stringify(
-			candidates.map((id) => [id, String(entities[id]?.state ?? "")] as const),
-		);
-	});
+	const vehicleSig = useStore((s) =>
+		getVehicleSignature(s.entities, entityId, relatedEntityIds),
+	);
 
 	const vehicle = useMemo(() => {
-		const companionEntries = JSON.parse(companionSignature) as [
-			string,
-			string,
-		][];
-		const companionStates = new Map<string, string>(companionEntries);
-		const allIds = [entityId, ...companionEntries.map(([id]) => id)];
-
-		const primaryAttrs = (primaryEntity?.attributes ?? {}) as Record<
+		void vehicleSig;
+		const entities = useStore.getState().entities ?? {};
+		const snap = resolveVehicleSnapshot(entities, entityId, relatedEntityIds);
+		const primaryAttrs = (entities[entityId]?.attributes ?? {}) as Record<
 			string,
 			unknown
 		>;
-
-		const findByKeyword = (keywords: string[], domains?: string[]) =>
-			allIds.find((id) => {
-				const domain = id.split(".")[0];
-				if (domains && !domains.includes(domain)) return false;
-				const lower = id.toLowerCase();
-				return keywords.some((kw) => lower.includes(kw));
-			});
-
-		const lockId = findByKeyword(["lock", "car"], ["lock"]);
-		const lockState = lockId
-			? (companionStates.get(lockId) ?? "")
+		const lockState = snap.lockEntityId
+			? String(entities[snap.lockEntityId]?.state ?? "unknown")
 			: typeof primaryAttrs.lock === "string"
 				? primaryAttrs.lock
-				: primaryAttrs.doorLockStatusOverall === 2
+				: snap.locked
 					? "locked"
 					: "unknown";
-
-		const socId = findByKeyword(["soc", "battery"], ["sensor"]);
-		const soc =
-			(socId ? toNum(companionStates.get(socId)) : undefined) ??
-			toNum(primaryAttrs.soc ?? primaryAttrs.battery_level);
-
-		const rangeId = findByKeyword(["range"], ["sensor"]);
-		const range =
-			(rangeId ? toNum(companionStates.get(rangeId)) : undefined) ??
-			toNum(primaryAttrs.rangeElectric ?? primaryAttrs.range);
-
-		const odometerId = findByKeyword(["odometer", "mileage"], ["sensor"]);
-		const odometer =
-			(odometerId ? toNum(companionStates.get(odometerId)) : undefined) ??
-			toNum(primaryAttrs.odometer);
-
-		const chargingId = findByKeyword(
-			["charg"],
-			["binary_sensor", "sensor", "switch"],
-		);
-		const isCharging = chargingId
-			? ["on", "charging", "1", "true"].includes(
-					(companionStates.get(chargingId) ?? "").toLowerCase(),
-				)
-			: primaryAttrs.chargingstatus === 1;
-
-		const climateId = findByKeyword(
-			["climate", "precond", "hvac", "ac"],
-			["climate", "switch"],
-		);
-		const precondActive = climateId
-			? ["on", "heat", "cool", "auto"].includes(
-					(companionStates.get(climateId) ?? "").toLowerCase(),
-				)
-			: Boolean(primaryAttrs.precondActive);
-
-		const fl = toNum(primaryAttrs.tirepressureFrontLeft);
-		const fr = toNum(primaryAttrs.tirepressureFrontRight);
-		const rl = toNum(primaryAttrs.tirepressureRearLeft);
-		const rr = toNum(primaryAttrs.tirepressureRearRight);
-		const hasTireData =
-			fl !== undefined ||
-			fr !== undefined ||
-			rl !== undefined ||
-			rr !== undefined;
-
 		return {
 			displayName:
 				carName ||
-				(primaryAttrs.friendly_name as string | undefined) ||
-				"Vehicle",
-			lockId,
-			isLocked: lockState === "locked",
+				(typeof primaryAttrs.friendly_name === "string" &&
+				primaryAttrs.friendly_name
+					? primaryAttrs.friendly_name
+					: "Vehicle"),
+			lockId: snap.lockEntityId,
+			isLocked: snap.locked ?? false,
 			lockLabel: lockState,
-			soc,
-			range,
-			odometer,
-			isCharging,
-			climateId,
-			precondActive,
-			hasTireData,
-			fl,
-			fr,
-			rl,
-			rr,
+			soc: snap.batteryPct,
+			range: snap.rangeKm,
+			odometer: snap.odometerKm,
+			isCharging: snap.charging,
+			climateId: snap.climateEntityId,
+			precondActive: snap.preconditioning,
+			hasTireData: snap.tyreBar !== undefined,
+			fl: snap.tyreBar?.fl,
+			fr: snap.tyreBar?.fr,
+			rl: snap.tyreBar?.rl,
+			rr: snap.tyreBar?.rr,
 		};
-	}, [entityId, carName, primaryEntity, companionSignature]);
+	}, [entityId, relatedEntityIds, carName, vehicleSig]);
 
 	const toggleLock = async () => {
 		if (!vehicle.lockId) {

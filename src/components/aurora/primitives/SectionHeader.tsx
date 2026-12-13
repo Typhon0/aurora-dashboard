@@ -21,8 +21,9 @@ export function SectionHeader({
 					{title}
 				</span>
 				{status ? (
-					<span className="block truncate text-[11px] font-medium text-amber-200/80">
-						{status}
+					<span className="flex items-baseline gap-1 text-[11px] font-medium text-amber-200/80">
+						<span aria-hidden="true">•</span>
+						<span className="truncate">{status}</span>
 					</span>
 				) : null}
 				{subtitle ? (

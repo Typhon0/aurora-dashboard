@@ -50,6 +50,7 @@ function ActionChip({ entityId }: { entityId: EntityName }) {
 				icon={entityIcon(
 					entityId,
 					String(entity.attributes.device_class ?? ""),
+					entity.attributes.icon,
 				)}
 				label={entity.attributes.friendly_name || entityId}
 				value={labelFor({

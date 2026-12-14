@@ -204,6 +204,66 @@ export const demoEntities: MockEntityInit[] = [
 		attributes: { friendly_name: "Bob" },
 	},
 	{
+		entity_id: "water_heater.ballon",
+		state: "eco",
+		attributes: {
+			friendly_name: "Ballon ECS",
+			current_temperature: 54,
+			temperature: 55,
+			min_temp: 30,
+			max_temp: 70,
+			operation_list: ["eco", "performance"],
+			operation_mode: "eco",
+		},
+	},
+	{
+		entity_id: "sensor.ballon_temperature",
+		state: "54.2",
+		attributes: {
+			friendly_name: "Ballon Température",
+			unit_of_measurement: "°C",
+			device_class: "temperature",
+		},
+	},
+	{
+		entity_id: "sensor.wallbox_power",
+		state: "7420",
+		attributes: {
+			friendly_name: "Wallbox Power",
+			unit_of_measurement: "W",
+			device_class: "power",
+		},
+	},
+	{
+		entity_id: "sensor.wallbox_status",
+		state: "charging",
+		attributes: { friendly_name: "Wallbox Status" },
+	},
+	{
+		entity_id: "switch.wallbox_charge",
+		state: "on",
+		attributes: { friendly_name: "Wallbox Charge" },
+	},
+	{
+		entity_id: "sensor.refrigerateur_temperature",
+		state: "4.2",
+		attributes: {
+			friendly_name: "Réfrigérateur",
+			unit_of_measurement: "°C",
+			device_class: "temperature",
+		},
+	},
+	{
+		entity_id: "binary_sensor.refrigerateur_porte",
+		state: "off",
+		attributes: { friendly_name: "Porte réfrigérateur", device_class: "door" },
+	},
+	{
+		entity_id: "sensor.alice_last_changed",
+		state: "2026-12-11T10:00:00Z",
+		attributes: { friendly_name: "Alice dernier changement" },
+	},
+	{
 		entity_id: "sensor.car_battery",
 		state: "78",
 		attributes: {
@@ -258,6 +318,11 @@ export const cardFixtureConfig: Record<CardType, CardConfig> = {
 		entityIds: ["light.living_room", "switch.demo"],
 		size: "feature",
 	}),
+	ev_charger: card("ev_charger", {
+		entityId: "sensor.wallbox_status",
+		relatedEntityIds: ["sensor.wallbox_power", "switch.wallbox_charge"],
+		size: "button",
+	}),
 	family: card("family", {
 		entityId: "person.alice",
 		entityIds: ["person.alice", "person.bob"],
@@ -268,6 +333,11 @@ export const cardFixtureConfig: Record<CardType, CardConfig> = {
 		entityId: "calendar.home",
 		size: "feature",
 	}),
+	fridge: card("fridge", {
+		entityId: "sensor.refrigerateur_temperature",
+		relatedEntityIds: ["binary_sensor.refrigerateur_porte"],
+		size: "button",
+	}),
 	gauge: card("gauge", { entityId: "sensor.temperature", size: "button" }),
 	light: card("light", { entityId: "light.living_room", size: "control" }),
 	lock: card("lock", { entityId: "lock.front_door", size: "button" }),
@@ -275,7 +345,17 @@ export const cardFixtureConfig: Record<CardType, CardConfig> = {
 		entityId: "media_player.tv",
 		size: "feature",
 	}),
+	nest_hub: card("nest_hub", {
+		entityId: "sensor.nesthub_timers",
+		relatedEntityIds: ["media_player.cuisine"],
+		size: "button",
+	}),
 	number: card("number", { entityId: "number.target", size: "button" }),
+	person: card("person", {
+		entityId: "person.alice",
+		relatedEntityIds: ["sensor.alice_last_changed"],
+		size: "button",
+	}),
 	picture: card("picture", {
 		entityId: "light.living_room",
 		size: "control",
@@ -299,5 +379,10 @@ export const cardFixtureConfig: Record<CardType, CardConfig> = {
 		size: "button",
 	}),
 	vacuum: card("vacuum", { entityId: "vacuum.roborock", size: "control" }),
+	water_heater: card("water_heater", {
+		entityId: "water_heater.ballon",
+		relatedEntityIds: ["sensor.ballon_temperature"],
+		size: "button",
+	}),
 	weather: card("weather", { entityId: "weather.home", size: "feature" }),
 };

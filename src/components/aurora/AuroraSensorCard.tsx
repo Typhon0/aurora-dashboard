@@ -1,4 +1,9 @@
-import { type EntityName, useEntity, useHistory } from "@hakit/core";
+import {
+	type EntityName,
+	useEntity,
+	useHistory,
+	useService,
+} from "@hakit/core";
 import {
 	Activity,
 	Battery,
@@ -17,6 +22,8 @@ import {
 	extractNumericHistoryPoints,
 	useLiveSampleHistory,
 } from "../../lib/historyUtils";
+import { describeRoomStatus } from "../../lib/roomStatus";
+import { labelFor } from "../../lib/stateLabels";
 import { cn } from "../../lib/utils";
 import { CanvasAreaChart } from "../charts/CanvasAreaChart";
 import {
@@ -32,6 +39,17 @@ import {
 interface AuroraSensorProps {
 	entityId: EntityName;
 	className?: string;
+	/** Schedule that owns the reading, shown as `Planning actif` / `éco`. */
+	scheduleEntityId?: EntityName;
+	/** Wording for an integration state, e.g. `Aucun`. */
+	unavailableLabel?: string;
+	/** Entity the card drives instead of opening its history. */
+	tapTargetEntityId?: EntityName;
+	/** Lock the inspector can drive, for a PC/session sensor. */
+	lockEntityId?: EntityName;
+	/** Script the inspector can run to leave, for a PC/session sensor. */
+	leaveScriptEntityId?: EntityName;
+	titleOverride?: string;
 }
 
 type SensorType = "temp" | "humidity" | "power" | "battery" | "aqi" | "generic";
@@ -61,7 +79,7 @@ const inferSensorType = (entity: any): SensorTheme => {
 			icon: Thermometer,
 			color: "#ff9f0a", // Apple Amber
 			gradient: "from-orange-500/20 to-orange-500/5",
-			unit: "°",
+			unit: String(entity.attributes.unit_of_measurement || "°C"),
 			precision: 1,
 			min: 0,
 			max: 40,
@@ -159,8 +177,33 @@ const hapticFeedback = (type: "light" | "medium" | "heavy" | "success") => {
 
 // --- 4. Main Component ---
 
-export function AuroraSensorCard({ entityId, className }: AuroraSensorProps) {
+export function AuroraSensorCard({
+	entityId,
+	className,
+	scheduleEntityId,
+	unavailableLabel,
+	tapTargetEntityId,
+	lockEntityId,
+	leaveScriptEntityId,
+	titleOverride,
+}: AuroraSensorProps) {
 	const rawEntity = useEntity(entityId, { returnNullIfNotFound: true });
+	const schedule = useEntity(
+		(scheduleEntityId ?? "__none__.schedule") as EntityName,
+		{ returnNullIfNotFound: true },
+	);
+	const target = useEntity(
+		(tapTargetEntityId ?? "__none__.sensor") as EntityName,
+		{ returnNullIfNotFound: true },
+	);
+	const lock = useEntity((lockEntityId ?? "__none__.lock") as EntityName, {
+		returnNullIfNotFound: true,
+	});
+	const mediaPlayer = useService("media_player");
+	const lights = useService("light");
+	const switches = useService("switch");
+	const locks = useService("lock");
+	const scripts = useService("script");
 	const entity = rawEntity ?? {
 		entity_id: entityId,
 		state: "unavailable",
@@ -169,14 +212,19 @@ export function AuroraSensorCard({ entityId, className }: AuroraSensorProps) {
 		},
 	};
 	const [isOpen, setIsOpen] = useState(false);
+	const [targetOpen, setTargetOpen] = useState(false);
 	const [detailView, setDetailView] = useState<"graph" | "settings">("graph");
 	const [timeRange, setTimeRange] = useState<"24h" | "7d">("24h");
 
 	// State & Config
 	const config = useMemo(() => inferSensorType(entity as any), [entity]);
-	const rawValue = parseFloat(entity.state);
-	const isUnavailable = Number.isNaN(rawValue);
-	const value = isUnavailable ? 0 : rawValue;
+	const rawState = String(entity.state ?? "").trim();
+	const rawValue = parseFloat(rawState);
+	const isOffline =
+		rawState === "" || rawState === "unavailable" || rawState === "unknown";
+	const isNumeric = !isOffline && Number.isFinite(rawValue);
+	const isUnavailable = isOffline || !isNumeric;
+	const value = isNumeric ? rawValue : 0;
 
 	// Dynamic Colors for AQI/Battery
 	const activeColor = useMemo(() => {
@@ -214,6 +262,61 @@ export function AuroraSensorCard({ entityId, className }: AuroraSensorProps) {
 
 	// Formatted Value
 	const displayValue = isUnavailable ? "--" : value.toFixed(config.precision);
+	const scheduleStatus = describeRoomStatus(String(schedule?.state ?? ""), "");
+	const offlineLabel = unavailableLabel ?? "Hors ligne";
+	const targetDomain = tapTargetEntityId?.split(".")[0] ?? "";
+	const targetState = String(target?.state ?? "");
+	const hasActions = Boolean(
+		tapTargetEntityId || lockEntityId || leaveScriptEntityId,
+	);
+
+	const runTargetAction = async () => {
+		if (!tapTargetEntityId) return;
+		hapticFeedback("light");
+		try {
+			if (targetDomain === "media_player") {
+				if (targetState === "playing") {
+					await mediaPlayer.mediaPause({ target: tapTargetEntityId });
+				} else {
+					await mediaPlayer.mediaPlay({ target: tapTargetEntityId });
+				}
+				return;
+			}
+			if (targetDomain === "light") {
+				await lights.toggle({ target: tapTargetEntityId });
+				return;
+			}
+			if (targetDomain === "switch" || targetDomain === "input_boolean") {
+				await switches.toggle({ target: tapTargetEntityId });
+			}
+		} catch {
+			// An integration that refuses a command keeps its last state.
+		}
+	};
+
+	const toggleLock = async () => {
+		if (!lockEntityId) return;
+		hapticFeedback("medium");
+		try {
+			if (String(lock?.state ?? "") === "locked") {
+				await locks.unlock({ target: lockEntityId });
+			} else {
+				await locks.lock({ target: lockEntityId });
+			}
+		} catch {
+			// Keep the lock's own state on refusal.
+		}
+	};
+
+	const runLeaveScript = async () => {
+		if (!leaveScriptEntityId) return;
+		hapticFeedback("success");
+		try {
+			await scripts.turnOn({ target: leaveScriptEntityId });
+		} catch {
+			// Keep the script's own state on refusal.
+		}
+	};
 
 	return (
 		<>
@@ -222,6 +325,10 @@ export function AuroraSensorCard({ entityId, className }: AuroraSensorProps) {
 				whileTap={{ scale: 0.96 }}
 				onClick={() => {
 					hapticFeedback("light");
+					if (hasActions) {
+						setTargetOpen(true);
+						return;
+					}
 					setIsOpen(true);
 				}}
 				onContextMenu={(e) => {
@@ -230,9 +337,9 @@ export function AuroraSensorCard({ entityId, className }: AuroraSensorProps) {
 					setIsOpen(true);
 				}}
 				className={cn(
-					"relative h-full w-full flex flex-col justify-between p-5 select-none cursor-pointer overflow-hidden",
-					"rounded-[32px]", // Super-ellipse
-					"bg-zinc-900/40 backdrop-blur-3xl", // Thick Glass
+					"relative h-full min-h-0 w-full flex flex-col justify-between p-4 select-none cursor-pointer overflow-hidden",
+					"rounded-[24px]", // Super-ellipse
+					"bg-zinc-900/40", // Tinted glass, no blur pass
 					"border border-white/5 ring-1 ring-white/10 ring-inset", // Neo-Borders
 					"group transition-all duration-500",
 					className,
@@ -266,24 +373,25 @@ export function AuroraSensorCard({ entityId, className }: AuroraSensorProps) {
 				)}
 
 				{/* Header: Minimal Icon + Name */}
-				<div className="relative z-10 flex justify-between items-start">
-					<div className="flex items-center gap-2.5">
+				<div className="relative z-10 flex justify-between items-start gap-2">
+					<div className="flex min-w-0 flex-1 items-start gap-2">
 						<config.icon
-							className="w-5 h-5 transition-colors duration-300"
+							className="w-5 h-5 shrink-0 mt-0.5 transition-colors duration-300"
 							style={{ color: activeColor }}
 							strokeWidth={2}
 						/>
-						<span className="text-sm font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors truncate max-w-[120px]">
-							{entity.attributes.friendly_name?.replace(" Sensor", "") ||
+						<span className="text-xs font-medium leading-tight text-zinc-400 group-hover:text-zinc-200 transition-colors min-w-0 line-clamp-2">
+							{titleOverride ??
+								entity.attributes.friendly_name?.replace(" Sensor", "") ??
 								"Sensor"}
 						</span>
 					</div>
 
 					{/* Tiny Status Indicator (Only if active/warning) */}
-					{!isUnavailable && (
+					{!isOffline && (
 						<div
 							className={cn(
-								"w-1.5 h-1.5 rounded-full transition-colors",
+								"w-1.5 h-1.5 shrink-0 mt-1.5 rounded-full transition-colors",
 								"bg-white/10 group-hover:bg-white/30",
 							)}
 						/>
@@ -291,15 +399,33 @@ export function AuroraSensorCard({ entityId, className }: AuroraSensorProps) {
 				</div>
 
 				{/* Main Value - Minimal Typography */}
-				<div className="relative z-10 mt-auto pl-0.5">
+				<div className="relative z-10 mt-auto min-h-0 overflow-hidden pl-0.5">
 					<div className="flex items-baseline gap-1 group-hover:-translate-y-1 transition-transform duration-500 ease-out">
-						<span className="text-4xl font-light tracking-tight text-white/90">
-							{displayValue}
-						</span>
-						<span className="text-sm font-medium text-zinc-500 mb-1">
-							{config.unit}
-						</span>
+						{isOffline ? (
+							/* An integration state is not a measurement: no numeric face. */
+							<span className="text-xl font-light tracking-tight text-zinc-500">
+								{offlineLabel}
+							</span>
+						) : !isNumeric ? (
+							<span className="text-xl font-light tracking-tight text-white/90 truncate">
+								{rawState}
+							</span>
+						) : (
+							<>
+								<span className="text-3xl font-light tracking-tight text-white/90">
+									{displayValue}
+								</span>
+								<span className="text-base font-medium text-zinc-400 mb-1">
+									{config.unit}
+								</span>
+							</>
+						)}
 					</div>
+					{scheduleStatus ? (
+						<div className="truncate text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+							{scheduleStatus}
+						</div>
+					) : null}
 				</div>
 			</motion.div>
 
@@ -522,6 +648,69 @@ export function AuroraSensorCard({ entityId, className }: AuroraSensorProps) {
 							)}
 						</AnimatePresence>
 					</motion.div>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={targetOpen} onOpenChange={setTargetOpen}>
+				<DialogContent
+					onOpenAutoFocus={(event) => event.preventDefault()}
+					onCloseAutoFocus={(event) => event.preventDefault()}
+					className="gap-0 overflow-hidden rounded-[36px] border border-white/10 bg-[#161618]/95 p-0 text-zinc-100 sm:max-w-[380px]"
+				>
+					<DialogHeader className="px-6 pt-8 pb-4 text-center">
+						<DialogTitle className="text-lg font-semibold tracking-tight">
+							{titleOverride ?? entity.attributes.friendly_name ?? "Commande"}
+						</DialogTitle>
+						<DialogDescription className="text-xs text-zinc-500">
+							{target
+								? `${String(target.attributes.friendly_name ?? tapTargetEntityId)} • ${labelFor(
+										{
+											entity_id: tapTargetEntityId ?? "",
+											state: String(target.state ?? ""),
+											attributes: target.attributes as Record<string, unknown>,
+										},
+									)}`
+								: "Cible indisponible"}
+						</DialogDescription>
+					</DialogHeader>
+
+					<div className="space-y-3 px-6 pb-8">
+						{tapTargetEntityId && (
+							<button
+								type="button"
+								onClick={() => void runTargetAction()}
+								className="w-full rounded-2xl border border-white/10 bg-white/5 py-4 text-sm font-semibold text-white transition-all active:scale-95 hover:bg-white/10"
+							>
+								{targetDomain === "media_player"
+									? targetState === "playing"
+										? "Pause"
+										: "Lecture"
+									: "Basculer"}
+							</button>
+						)}
+
+						{lockEntityId && (
+							<button
+								type="button"
+								onClick={() => void toggleLock()}
+								className="w-full rounded-2xl border border-white/10 bg-white/5 py-4 text-sm font-semibold text-white transition-all active:scale-95 hover:bg-white/10"
+							>
+								{String(lock?.state ?? "") === "locked"
+									? "Déverrouiller"
+									: "Verrouiller"}
+							</button>
+						)}
+
+						{leaveScriptEntityId && (
+							<button
+								type="button"
+								onClick={() => void runLeaveScript()}
+								className="w-full rounded-2xl border border-rose-500/30 bg-rose-500/15 py-4 text-sm font-semibold text-rose-200 transition-all active:scale-95 hover:bg-rose-500/25"
+							>
+								Quitter
+							</button>
+						)}
+					</div>
 				</DialogContent>
 			</Dialog>
 		</>

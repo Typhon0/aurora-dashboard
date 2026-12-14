@@ -59,8 +59,9 @@ export function AuroraSceneCard({
 			onClick={activate}
 			className={cn(
 				"group relative cursor-pointer overflow-hidden flex flex-col p-4 justify-between transition-all duration-300",
-				"h-full rounded-[24px]",
-				"bg-zinc-900/40 backdrop-blur-3xl",
+				"h-full min-h-0 rounded-[24px]",
+				// `Card` ships `backdrop-blur-[40px]`; the wall owns its blur budget.
+				"bg-zinc-900/40 backdrop-blur-none",
 				"ring-1 ring-white/10 ring-inset",
 				"border border-white/5",
 				"shadow-xl shadow-black/20",
@@ -92,7 +93,7 @@ export function AuroraSceneCard({
 			</div>
 
 			{/* Info */}
-			<div className="flex flex-col gap-0.5 z-10">
+			<div className="flex flex-col gap-0.5 z-10 min-h-0 overflow-hidden">
 				<span className="text-[15px] font-semibold text-white leading-tight line-clamp-2">
 					{name}
 				</span>

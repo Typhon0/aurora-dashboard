@@ -5,6 +5,7 @@ import {
 	Clock,
 	Layers,
 	Loader2,
+	type LucideIcon,
 	Play,
 	Settings,
 	Zap,
@@ -62,6 +63,11 @@ interface Props {
 	service?: string;
 	title?: string;
 	className?: string;
+	/** Replaces the domain caption, e.g. `Auto` for a presence script. */
+	stateDisplay?: string;
+	/** Fire-on-tap with no inspector: used by house-wide automations. */
+	disableHoldModal?: boolean;
+	iconOverride?: LucideIcon;
 }
 
 /**
@@ -80,6 +86,9 @@ export function AuroraTriggerCard({
 	service,
 	title = "Trigger",
 	className,
+	stateDisplay,
+	disableHoldModal = false,
+	iconOverride,
 }: Props) {
 	const svc = useService(domain as any);
 	const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
@@ -131,29 +140,50 @@ export function AuroraTriggerCard({
 
 	// Long Press Logic
 	const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const handlePointerDown = () => {
-		longPressTimer.current = setTimeout(() => {
-			vibrate(50);
-			setIsOpen(true);
-			longPressTimer.current = null;
-		}, 500);
-	};
-	const handlePointerUp = () => {
-		if (longPressTimer.current) {
-			clearTimeout(longPressTimer.current);
-			longPressTimer.current = null;
-			run(); // Tap executes run
-		}
-	};
-	const handlePointerLeave = () => {
+	const pointerActive = useRef(false);
+
+	const clearLongPress = () => {
 		if (longPressTimer.current) {
 			clearTimeout(longPressTimer.current);
 			longPressTimer.current = null;
 		}
 	};
 
+	const handlePointerDown = (e: React.PointerEvent) => {
+		// Right/middle clicks only open the inspector, never run the action.
+		if (typeof e.button === "number" && e.button !== 0) return;
+		pointerActive.current = true;
+		if (disableHoldModal) return;
+		longPressTimer.current = setTimeout(() => {
+			vibrate(50);
+			setIsOpen(true);
+			longPressTimer.current = null;
+		}, 500);
+	};
+	const handlePointerUp = (e: React.PointerEvent) => {
+		if (
+			!pointerActive.current ||
+			(typeof e.button === "number" && e.button !== 0)
+		) {
+			pointerActive.current = false;
+			clearLongPress();
+			return;
+		}
+		pointerActive.current = false;
+		if (longPressTimer.current) {
+			clearLongPress();
+			run(); // Tap executes run
+		}
+	};
+	const handlePointerLeave = () => {
+		pointerActive.current = false;
+		clearLongPress();
+	};
+
 	// Determine Icon
-	const Icon = domain === "scene" ? Layers : domain === "script" ? Play : Zap;
+	const Icon =
+		iconOverride ??
+		(domain === "scene" ? Layers : domain === "script" ? Play : Zap);
 
 	const glowColor =
 		domain === "scene"
@@ -171,11 +201,18 @@ export function AuroraTriggerCard({
 				onPointerDown={handlePointerDown}
 				onPointerUp={handlePointerUp}
 				onPointerLeave={handlePointerLeave}
+				onPointerCancel={handlePointerLeave}
+				onContextMenu={(e) => {
+					e.preventDefault();
+					pointerActive.current = false;
+					clearLongPress();
+					if (!disableHoldModal) setIsOpen(true);
+				}}
 				whileTap={{ scale: 0.95 }}
 				className={cn(
 					"relative overflow-hidden rounded-[24px] flex flex-col items-start justify-between p-5 text-left group touch-none select-none outline-none cursor-pointer",
 					"aspect-square",
-					"bg-zinc-900/40 backdrop-blur-3xl",
+					"bg-zinc-900/40",
 					"border border-white/5 ring-1 ring-white/10",
 					"hover:bg-zinc-800/50 transition-colors duration-300",
 					className,
@@ -202,7 +239,7 @@ export function AuroraTriggerCard({
 				{/* Header: Icon */}
 				<div
 					className={cn(
-						"w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md transition-all duration-500",
+						"w-10 h-10 rounded-full flex items-center justify-center transition-all duration-500",
 						status === "success"
 							? "bg-emerald-500 text-white scale-110"
 							: status === "loading"
@@ -268,7 +305,7 @@ export function AuroraTriggerCard({
 								? "Running..."
 								: status === "success"
 									? "Done"
-									: domain}
+									: (stateDisplay ?? domain)}
 						</span>
 					</div>
 				</div>

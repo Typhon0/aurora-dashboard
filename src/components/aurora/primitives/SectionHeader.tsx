@@ -8,18 +8,25 @@ export function SectionHeader({
 	onOpen,
 	className,
 }: {
-	title: string;
+	title?: string;
 	subtitle?: string;
 	status?: string;
 	onOpen?: () => void;
 	className?: string;
 }) {
+	// A section may hide every part of its header. Collapse the row entirely
+	// then: a header with nothing in it would leave dead space and an orphan
+	// chevron above the cards.
+	if (!title && !subtitle && !status) return null;
+
 	const content = (
 		<>
 			<span className="min-w-0">
-				<span className="block truncate text-lg font-bold tracking-tight text-white">
-					{title}
-				</span>
+				{title ? (
+					<span className="block truncate text-lg font-bold tracking-tight text-white">
+						{title}
+					</span>
+				) : null}
 				{status ? (
 					<span className="flex items-baseline gap-1 text-[11px] font-medium text-amber-200/80">
 						<span aria-hidden="true">•</span>
@@ -53,7 +60,7 @@ export function SectionHeader({
 			type="button"
 			onClick={onOpen}
 			className={cn(classes, "cursor-pointer")}
-			aria-label={`Open ${title}`}
+			aria-label={`Open ${title || subtitle || status || "section"}`}
 		>
 			{content}
 		</button>

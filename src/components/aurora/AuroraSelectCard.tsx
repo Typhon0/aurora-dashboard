@@ -24,6 +24,7 @@ import { AnimatePresence, motion } from "motion/react";
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { labelFor } from "../../lib/stateLabels";
 import { cn } from "../../lib/utils";
 import {
 	Dialog,
@@ -279,6 +280,14 @@ export const AuroraSelectCard: React.FC<AuroraSelectCardProps> = ({
 
 	const options: string[] = entity.attributes.options || [];
 	const currentState = entity.state as string;
+
+	// An option name is data, but `unknown`/`unavailable` are integration
+	// states and never reach the wall (see `labelFor`).
+	const stateLabel = labelFor({
+		entity_id: entityId,
+		state: currentState,
+		attributes: entity.attributes as Record<string, unknown>,
+	});
 	const friendlyName =
 		titleOverride || entity.attributes.friendly_name || "Select";
 
@@ -377,9 +386,10 @@ export const AuroraSelectCard: React.FC<AuroraSelectCardProps> = ({
 			>
 				<AuroraCard
 					className={cn(
-						"relative flex flex-col justify-between p-5 cursor-pointer overflow-hidden group select-none touch-pan-y",
-						"min-h-[180px] rounded-[24px]",
-						"bg-zinc-900/40 backdrop-blur-3xl",
+						"relative flex flex-col justify-between p-4 cursor-pointer overflow-hidden group select-none touch-pan-y",
+						"h-full min-h-0 rounded-[24px]",
+						// `Card` ships `backdrop-blur-[40px]`; the wall owns its blur budget.
+						"bg-zinc-900/40 backdrop-blur-none",
 						"ring-1 ring-white/10 ring-inset border border-white/5",
 						"shadow-xl shadow-black/20",
 						isPressed
@@ -454,7 +464,7 @@ export const AuroraSelectCard: React.FC<AuroraSelectCardProps> = ({
 					</div>
 
 					{/* Content */}
-					<div className="relative z-10 mt-auto overflow-hidden">
+					<div className="relative z-10 mt-auto min-h-0 overflow-hidden">
 						<span className="text-xs font-medium text-zinc-500 tracking-wider uppercase block mb-1">
 							{friendlyName}
 						</span>
@@ -487,7 +497,7 @@ export const AuroraSelectCard: React.FC<AuroraSelectCardProps> = ({
 											THEME_CLASSES[colorTheme].text,
 										)}
 									>
-										{currentState}
+										{stateLabel}
 									</span>
 								</motion.div>
 							</AnimatePresence>
@@ -520,7 +530,7 @@ export const AuroraSelectCard: React.FC<AuroraSelectCardProps> = ({
 							<Icon className={cn("w-8 h-8", THEME_CLASSES[colorTheme].text)} />
 						</div>
 						<h2 className="text-lg font-semibold text-white">{friendlyName}</h2>
-						<p className="text-sm text-zinc-500">{currentState}</p>
+						<p className="text-sm text-zinc-500">{stateLabel}</p>
 					</div>
 
 					{/* Tabs */}

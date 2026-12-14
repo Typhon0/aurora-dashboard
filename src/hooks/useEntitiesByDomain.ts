@@ -45,15 +45,27 @@ export function useEntitiesByDomain(domain: string | string[]): EntityOption[] {
 		return Object.entries(entities)
 			.filter(([entityId]) => matchesDomains(entityId, domains))
 			.map(([entityId, entity]) => {
+				// HA is untyped at runtime: a numeric or object attribute must never
+				// reach `.localeCompare()` / `.toLowerCase()` as a non-string.
 				const e = entity as {
-					state?: string;
-					attributes?: { friendly_name?: string };
+					state?: unknown;
+					attributes?: { friendly_name?: unknown };
 				};
-				return {
-					entityId,
-					friendlyName: e.attributes?.friendly_name || entityId,
-					state: e.state || "unknown",
-				};
+				const rawName = e?.attributes?.friendly_name;
+				const friendlyName =
+					typeof rawName === "string" && rawName.trim()
+						? rawName
+						: rawName != null && typeof rawName !== "object"
+							? String(rawName)
+							: entityId;
+				const rawState = e?.state;
+				const state =
+					typeof rawState === "string"
+						? rawState || "unknown"
+						: rawState != null && typeof rawState !== "object"
+							? String(rawState)
+							: "unknown";
+				return { entityId, friendlyName, state };
 			})
 			.sort((a, b) => a.friendlyName.localeCompare(b.friendlyName));
 	}, [domainKey, domainSignature]);

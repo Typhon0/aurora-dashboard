@@ -48,10 +48,12 @@ export const AuroraSwitchCard: React.FC<Props> = ({
 	return (
 		<Card
 			onClick={toggle}
+			onContextMenu={(e) => e.preventDefault()}
 			className={cn(
 				"group relative flex flex-col justify-between overflow-hidden p-4 cursor-pointer transition-all duration-300",
-				"h-full rounded-[24px]",
-				"bg-zinc-900/40 backdrop-blur-3xl",
+				"h-full min-h-0 rounded-[24px]",
+				// `Card` ships `backdrop-blur-[40px]`; the wall owns its blur budget.
+				"bg-zinc-900/40 backdrop-blur-none",
 				"ring-1 ring-white/10 ring-inset",
 				"border border-white/5",
 				"shadow-xl shadow-black/20",
@@ -85,7 +87,7 @@ export const AuroraSwitchCard: React.FC<Props> = ({
 				</div>
 			</div>
 
-			<div className="relative z-10 mt-auto">
+			<div className="relative z-10 mt-auto min-h-0 overflow-hidden">
 				<h3 className="font-semibold text-white text-[15px] leading-snug line-clamp-2 tracking-wide">
 					{titleOverride || entity.attributes.friendly_name}
 				</h3>
@@ -95,7 +97,7 @@ export const AuroraSwitchCard: React.FC<Props> = ({
 						isOn ? "text-white/90" : "text-white/50",
 					)}
 				>
-					{isOn ? "On" : "Off"}
+					{isOn ? "Allumé" : "Éteint"}
 				</p>
 			</div>
 		</Card>

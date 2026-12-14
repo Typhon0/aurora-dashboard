@@ -14,6 +14,8 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { labelFor } from "../../lib/stateLabels";
 import { cn } from "../../lib/utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 
@@ -22,6 +24,26 @@ interface AuroraTimerCardProps {
 	entityId: EntityName;
 	className?: string;
 	titleOverride?: string;
+	/** Script that starts the boost when the timer is idle. */
+	startScriptEntityId?: EntityName;
+	/** Wording for the idle face, e.g. `En attente`. */
+	idleLabel?: string;
+	/** Local hours during which the timer belongs to its automation. */
+	lockedHours?: [number, number];
+}
+
+/**
+ * Whether the current local hour sits inside a `[from, to)` window. A window
+ * that wraps midnight (`[22, 6)`) is read the other way round.
+ */
+export function isWithinHours(
+	now: number,
+	[from, to]: readonly [number, number],
+): boolean {
+	const hour = new Date(now).getHours();
+	if (from === to) return false;
+	if (from < to) return hour >= from && hour < to;
+	return hour >= from || hour < to;
 }
 
 // --- Haptics ---
@@ -61,10 +83,14 @@ export const AuroraTimerCard: React.FC<AuroraTimerCardProps> = ({
 	entityId,
 	className,
 	titleOverride,
+	startScriptEntityId,
+	idleLabel,
+	lockedHours,
 }) => {
 	// 1. Entity & Service
 	const entity = useEntity(entityId);
 	const service = useService("timer");
+	const scripts = useService("script");
 
 	// 2. State
 	const [isOpen, setIsOpen] = useState(false);
@@ -74,6 +100,76 @@ export const AuroraTimerCard: React.FC<AuroraTimerCardProps> = ({
 	const [isDragging, setIsDragging] = useState(false);
 
 	const dialRef = useRef<HTMLDivElement>(null);
+	const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const pressFired = useRef(false);
+
+	const isLocked = lockedHours ? isWithinHours(Date.now(), lockedHours) : false;
+	const lockedLabel = lockedHours
+		? `En cours (${lockedHours[0]}h-${lockedHours[1]}h)`
+		: "";
+	const statusLabel = isLocked
+		? lockedLabel
+		: entity.state === "idle"
+			? (idleLabel ?? "Prêt")
+			: entity.state === "active"
+				? "En cours"
+				: "En pause";
+
+	const cancelTimer = useCallback(async () => {
+		try {
+			await service.cancel({ target: entityId });
+			toast.success("Minuteur annulé");
+		} catch {
+			toast.error("Minuteur non annulé");
+		}
+	}, [service, entityId]);
+
+	// A long press on a running timer cancels it; on an idle one it opens the
+	// inspector, which a tap already does when no start script is attached.
+	const pointerActive = useRef(false);
+
+	const clearPress = () => {
+		pointerActive.current = false;
+		if (!pressTimer.current) return;
+		clearTimeout(pressTimer.current);
+		pressTimer.current = null;
+	};
+
+	const handlePointerDown = (e: React.PointerEvent) => {
+		// Right/middle clicks only open the inspector: never arm a cancel.
+		if (typeof e.button === "number" && e.button !== 0) return;
+		pointerActive.current = true;
+		pressFired.current = false;
+		if (entity.state === "idle" || pressTimer.current) return;
+		pressTimer.current = setTimeout(() => {
+			pressTimer.current = null;
+			pressFired.current = true;
+			haptic.medium();
+			void cancelTimer();
+		}, 500);
+	};
+
+	const handlePointerUp = (e: React.PointerEvent) => {
+		if (
+			!pointerActive.current ||
+			(typeof e.button === "number" && e.button !== 0)
+		) {
+			pointerActive.current = false;
+			clearPress();
+			return;
+		}
+		pointerActive.current = false;
+		// The tap action is the tile's `onClick`, which only the primary button
+		// fires; releasing ends the press either way.
+		clearPress();
+	};
+
+	useEffect(
+		() => () => {
+			if (pressTimer.current) clearTimeout(pressTimer.current);
+		},
+		[],
+	);
 
 	// 3. Logic & Sync
 	// Helper to parse "HH:MM:SS" or "MM:SS"
@@ -142,6 +238,7 @@ export const AuroraTimerCard: React.FC<AuroraTimerCardProps> = ({
 	}, []);
 
 	const onPointerDown = (e: React.PointerEvent) => {
+		if (typeof e.button === "number" && e.button !== 0) return;
 		if (entity.state !== "idle") return;
 		setIsDragging(true);
 		(e.target as Element).setPointerCapture(e.pointerId);
@@ -182,14 +279,38 @@ export const AuroraTimerCard: React.FC<AuroraTimerCardProps> = ({
 			<motion.div
 				whileHover={{ scale: 1.02 }}
 				whileTap={{ scale: 0.96 }}
+				onPointerDown={handlePointerDown}
+				onPointerUp={handlePointerUp}
+				onPointerLeave={clearPress}
+				onPointerCancel={clearPress}
+				onContextMenu={(e) => {
+					e.preventDefault();
+					pointerActive.current = false;
+					clearPress();
+					setIsOpen(true);
+				}}
 				onClick={() => {
+					if (pressFired.current) {
+						pressFired.current = false;
+						return;
+					}
+					if (isLocked && lockedHours) {
+						toast.info(`Plage ${lockedHours[0]}h-${lockedHours[1]}h`);
+						return;
+					}
 					haptic.click();
+					if (entity.state === "idle" && startScriptEntityId) {
+						void scripts
+							.turnOn({ target: startScriptEntityId })
+							.catch(() => toast.error("Démarrage refusé"));
+						return;
+					}
 					setIsOpen(true);
 				}}
 				className={cn(
-					"group @container relative h-full w-full select-none cursor-pointer overflow-hidden",
-					"rounded-[32px]",
-					"bg-zinc-900/40 backdrop-blur-3xl",
+					"group @container relative h-full min-h-0 w-full select-none cursor-pointer overflow-hidden p-4",
+					"rounded-[24px]",
+					"bg-zinc-900/40",
 					"border border-white/5 ring-1 ring-white/10 ring-inset",
 					"transition-all duration-500",
 					className,
@@ -204,10 +325,10 @@ export const AuroraTimerCard: React.FC<AuroraTimerCardProps> = ({
 				/>
 
 				{/* --- CARD LAYOUT --- */}
-				<div className="relative z-10 w-full h-full flex flex-col p-5">
+				<div className="relative z-10 w-full h-full min-h-0 overflow-hidden flex flex-col">
 					{/* Header */}
 					<div className="flex justify-between items-start mb-2 shrink-0">
-						<div className="flex items-center gap-2.5">
+						<div className="flex min-w-0 flex-1 items-center gap-2.5">
 							<div
 								className={cn(
 									"p-1.5 rounded-lg bg-white/5 ring-1 ring-white/5 transition-colors duration-300",
@@ -217,7 +338,7 @@ export const AuroraTimerCard: React.FC<AuroraTimerCardProps> = ({
 							>
 								<Timer className="w-4 h-4" />
 							</div>
-							<span className="text-sm font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors truncate max-w-[100px] @[280px]:max-w-[180px]">
+							<span className="text-sm font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors min-w-0 truncate">
 								{titleOverride || entity.attributes.friendly_name}
 							</span>
 						</div>
@@ -238,7 +359,11 @@ export const AuroraTimerCard: React.FC<AuroraTimerCardProps> = ({
 								)}
 							/>
 							<span className="hidden @[280px]:block text-[10px] font-medium uppercase tracking-wider text-zinc-400">
-								{entity.state === "idle" ? "Idle" : entity.state}
+								{labelFor({
+									entity_id: entityId,
+									state: entity.state,
+									attributes: entity.attributes as Record<string, unknown>,
+								})}
 							</span>
 						</div>
 					</div>
@@ -250,17 +375,13 @@ export const AuroraTimerCard: React.FC<AuroraTimerCardProps> = ({
 							<span
 								className={cn(
 									"font-light tracking-tighter text-white drop-shadow-xl font-variant-numeric tabular-nums",
-									"text-5xl @[280px]:text-6xl",
+									"text-3xl @[280px]:text-4xl",
 								)}
 							>
 								{formatDuration(localRemaining)}
 							</span>
 							<span className="text-sm font-medium text-zinc-500 mt-1 capitalize">
-								{entity.state === "idle"
-									? "Ready"
-									: entity.state === "active"
-										? "Counting down"
-										: "Paused"}
+								{statusLabel}
 							</span>
 						</div>
 
@@ -307,7 +428,11 @@ export const AuroraTimerCard: React.FC<AuroraTimerCardProps> = ({
 
 			{/* --- INSPECTOR MODAL --- */}
 			<Dialog open={isOpen} onOpenChange={setIsOpen}>
-				<DialogContent className="max-w-[420px] p-0 bg-[#09090b] border border-white/10 rounded-[40px] shadow-2xl overflow-hidden">
+				<DialogContent
+					onOpenAutoFocus={(event) => event.preventDefault()}
+					onCloseAutoFocus={(event) => event.preventDefault()}
+					className="max-w-[420px] p-0 bg-[#09090b] border border-white/10 rounded-[40px] shadow-2xl overflow-hidden"
+				>
 					<DialogHeader className="sr-only">
 						<DialogTitle>{titleOverride || "Timer"}</DialogTitle>
 					</DialogHeader>

@@ -30,6 +30,11 @@ interface AuroraCarCardProps {
 	className?: string;
 	carImage?: string;
 	carName?: string;
+	/**
+	 * `cell` is the compact room-cell face: battery and range, no photo, the
+	 * same modal. `default` keeps the standalone grid card.
+	 */
+	variant?: "default" | "cell";
 }
 
 const hapticLight = () => {
@@ -92,12 +97,24 @@ const TireWidget = ({
 	);
 };
 
+/**
+ * A car's lock, battery and range modules publish their own friendly name. The
+ * room cell already names the reading on its second line, so the trailing role
+ * word is dropped instead of printing "Tesla Model 3 Highland Lock".
+ */
+const CELL_ROLE_SUFFIX =
+	/\s+(?:lock|verrou|battery(?:\s+level)?|batterie|range|autonomie)$/i;
+
+const cellDisplayName = (name: string): string =>
+	name.replace(CELL_ROLE_SUFFIX, "").trim() || name;
+
 export const AuroraCarCard: React.FC<AuroraCarCardProps> = ({
 	entityId,
 	relatedEntityIds,
 	className,
 	carImage = "https://images.unsplash.com/photo-1617788138017-80ad40651399?q=80&w=1000&auto=format&fit=crop",
 	carName,
+	variant = "default",
 }) => {
 	const lockService = useService("lock");
 	const switchService = useService("switch");
@@ -128,13 +145,18 @@ export const AuroraCarCard: React.FC<AuroraCarCardProps> = ({
 				: snap.locked
 					? "locked"
 					: "unknown";
+		const friendlyName =
+			typeof primaryAttrs.friendly_name === "string" &&
+			primaryAttrs.friendly_name
+				? primaryAttrs.friendly_name
+				: undefined;
 		return {
 			displayName:
 				carName ||
-				(typeof primaryAttrs.friendly_name === "string" &&
-				primaryAttrs.friendly_name
-					? primaryAttrs.friendly_name
-					: "Vehicle"),
+				(variant === "cell" && friendlyName
+					? cellDisplayName(friendlyName)
+					: friendlyName) ||
+				"Vehicle",
 			lockId: snap.lockEntityId,
 			isLocked: snap.locked ?? false,
 			lockLabel: lockState,
@@ -150,7 +172,7 @@ export const AuroraCarCard: React.FC<AuroraCarCardProps> = ({
 			rl: snap.tyreBar?.rl,
 			rr: snap.tyreBar?.rr,
 		};
-	}, [entityId, relatedEntityIds, carName, vehicleSig]);
+	}, [entityId, relatedEntityIds, carName, variant, vehicleSig]);
 
 	const toggleLock = async () => {
 		if (!vehicle.lockId) {
@@ -194,109 +216,175 @@ export const AuroraCarCard: React.FC<AuroraCarCardProps> = ({
 		}
 	};
 
+	const openDialog = () => setOpen(true);
+
 	return (
 		<>
-			<motion.div
-				initial={{ opacity: 0, scale: 0.96 }}
-				animate={{ opacity: 1, scale: 1 }}
-				className={cn("relative h-full col-span-2", className)}
-				onMouseDown={() => setIsPressed(true)}
-				onMouseUp={() => setIsPressed(false)}
-				onMouseLeave={() => setIsPressed(false)}
-				onClick={() => {
-					if (!isPressed) {
-						setOpen(true);
+			{variant === "cell" ? (
+				<motion.div
+					whileTap={{ scale: 0.97 }}
+					onClick={() => {
 						hapticLight();
-					}
-				}}
-			>
-				<AuroraCard
+						openDialog();
+					}}
+					onContextMenu={(event) => {
+						event.preventDefault();
+						openDialog();
+					}}
 					className={cn(
-						"relative flex flex-col justify-between p-5 cursor-pointer overflow-hidden group select-none touch-none",
-						"min-h-[180px] rounded-[24px]",
-						"bg-zinc-900/40 backdrop-blur-3xl",
-						"ring-1 ring-white/10 ring-inset border border-white/5",
-						"shadow-xl shadow-black/20",
-						isPressed
-							? "scale-[0.98]"
-							: "hover:bg-zinc-900/50 active:scale-[0.98]",
-						"transition-all duration-200",
+						"relative flex h-full min-h-0 w-full cursor-pointer flex-col justify-between overflow-hidden rounded-[24px] p-4 select-none",
+						"bg-zinc-900/40 border border-white/5 ring-1 ring-white/10 ring-inset",
+						className,
 					)}
 				>
-					<div className="flex justify-between items-start z-10">
-						<div>
-							<h3 className="text-lg font-bold text-white">
+					<div className="flex items-start justify-between gap-2">
+						<div className="flex min-w-0 items-start gap-2">
+							<Car
+								className="mt-0.5 h-5 w-5 shrink-0"
+								style={{
+									color: vehicle.isCharging
+										? "#30d158"
+										: (vehicle.soc ?? 0) > 20
+											? "#3182b7"
+											: "#f87171",
+								}}
+								aria-hidden="true"
+							/>
+							<span className="line-clamp-2 min-w-0 text-xs font-medium leading-tight text-zinc-400">
 								{vehicle.displayName}
-							</h3>
-							<div className="flex items-center gap-1 text-xs text-zinc-400 mt-0.5 capitalize">
-								{vehicle.isLocked ? (
-									<Lock className="w-3 h-3" />
-								) : (
-									<Unlock className="w-3 h-3 text-red-400" />
-								)}
-								<span>{vehicle.lockLabel}</span>
-								{vehicle.isCharging && (
-									<span className="text-emerald-400">• Charging</span>
-								)}
+							</span>
+						</div>
+						{vehicle.isLocked ? (
+							<Lock
+								className="h-4 w-4 shrink-0 text-zinc-500"
+								aria-hidden="true"
+							/>
+						) : (
+							<Unlock
+								className="h-4 w-4 shrink-0 text-red-400"
+								aria-hidden="true"
+							/>
+						)}
+					</div>
+
+					<div className="mt-auto min-h-0 overflow-hidden">
+						<div className="text-2xl font-light tracking-tight text-white/90">
+							{vehicle.soc !== undefined ? `${Math.round(vehicle.soc)}%` : "—"}
+						</div>
+						<div className="truncate text-xs font-medium text-zinc-400">
+							{vehicle.isCharging
+								? "En charge"
+								: vehicle.range !== undefined
+									? `${Math.round(vehicle.range)} km`
+									: "— km"}
+						</div>
+					</div>
+				</motion.div>
+			) : (
+				<motion.div
+					initial={{ opacity: 0, scale: 0.96 }}
+					animate={{ opacity: 1, scale: 1 }}
+					className={cn("relative h-full col-span-2", className)}
+					onMouseDown={() => setIsPressed(true)}
+					onMouseUp={() => setIsPressed(false)}
+					onMouseLeave={() => setIsPressed(false)}
+					onClick={() => {
+						if (!isPressed) {
+							setOpen(true);
+							hapticLight();
+						}
+					}}
+				>
+					<AuroraCard
+						className={cn(
+							"relative flex flex-col justify-between p-5 cursor-pointer overflow-hidden group select-none touch-none",
+							"min-h-[180px] rounded-[24px]",
+							"bg-zinc-900/40",
+							"ring-1 ring-white/10 ring-inset border border-white/5",
+							"shadow-xl shadow-black/20",
+							isPressed
+								? "scale-[0.98]"
+								: "hover:bg-zinc-900/50 active:scale-[0.98]",
+							"transition-all duration-200",
+						)}
+					>
+						<div className="flex justify-between items-start z-10">
+							<div>
+								<h3 className="text-lg font-bold text-white">
+									{vehicle.displayName}
+								</h3>
+								<div className="flex items-center gap-1 text-xs text-zinc-400 mt-0.5 capitalize">
+									{vehicle.isLocked ? (
+										<Lock className="w-3 h-3" />
+									) : (
+										<Unlock className="w-3 h-3 text-red-400" />
+									)}
+									<span>{vehicle.lockLabel}</span>
+									{vehicle.isCharging && (
+										<span className="text-emerald-400">• Charging</span>
+									)}
+								</div>
+							</div>
+
+							<div className="relative w-10 h-10 flex items-center justify-center">
+								<svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
+									<path
+										className="text-white/10"
+										d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+										fill="none"
+										stroke="currentColor"
+										strokeWidth="3"
+									/>
+									<path
+										className={cn(
+											"transition-all duration-500",
+											(vehicle.soc ?? 0) > 20
+												? "text-emerald-500"
+												: "text-red-500",
+										)}
+										strokeDasharray={`${vehicle.soc ?? 0}, 100`}
+										d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+										fill="none"
+										stroke="currentColor"
+										strokeWidth="3"
+									/>
+								</svg>
+								<span className="absolute text-[10px] font-bold text-white">
+									{vehicle.soc !== undefined
+										? `${Math.round(vehicle.soc)}%`
+										: "--"}
+								</span>
 							</div>
 						</div>
 
-						<div className="relative w-10 h-10 flex items-center justify-center">
-							<svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
-								<path
-									className="text-white/10"
-									d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth="3"
-								/>
-								<path
-									className={cn(
-										"transition-all duration-500",
-										(vehicle.soc ?? 0) > 20
-											? "text-emerald-500"
-											: "text-red-500",
-									)}
-									strokeDasharray={`${vehicle.soc ?? 0}, 100`}
-									d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth="3"
-								/>
-							</svg>
-							<span className="absolute text-[10px] font-bold text-white">
-								{vehicle.soc !== undefined
-									? `${Math.round(vehicle.soc)}%`
-									: "--"}
-							</span>
+						<div className="absolute right-[-20px] bottom-[-20px] w-48 h-32 opacity-50 grayscale group-hover:grayscale-0 group-hover:opacity-100 transition-all duration-500">
+							<img
+								src={carImage}
+								alt={vehicle.displayName}
+								className="w-full h-full object-cover"
+								style={{
+									maskImage:
+										"linear-gradient(to top, black 50%, transparent 100%)",
+								}}
+							/>
 						</div>
-					</div>
 
-					<div className="absolute right-[-20px] bottom-[-20px] w-48 h-32 opacity-50 grayscale group-hover:grayscale-0 group-hover:opacity-100 transition-all duration-500">
-						<img
-							src={carImage}
-							alt={vehicle.displayName}
-							className="w-full h-full object-cover"
-							style={{
-								maskImage:
-									"linear-gradient(to top, black 50%, transparent 100%)",
-							}}
-						/>
-					</div>
-
-					<div className="relative z-10 flex gap-4">
-						<div className="flex flex-col">
-							<span className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">
-								Range
-							</span>
-							<span className="text-xl font-light text-white">
-								{vehicle.range !== undefined ? Math.round(vehicle.range) : "--"}{" "}
-								<span className="text-sm text-zinc-500">km</span>
-							</span>
+						<div className="relative z-10 flex gap-4">
+							<div className="flex flex-col">
+								<span className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">
+									Range
+								</span>
+								<span className="text-xl font-light text-white">
+									{vehicle.range !== undefined
+										? Math.round(vehicle.range)
+										: "--"}{" "}
+									<span className="text-sm text-zinc-500">km</span>
+								</span>
+							</div>
 						</div>
-					</div>
-				</AuroraCard>
-			</motion.div>
+					</AuroraCard>
+				</motion.div>
+			)}
 
 			<Dialog open={open} onOpenChange={setOpen}>
 				<DialogContent

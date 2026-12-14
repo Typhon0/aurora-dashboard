@@ -30,6 +30,29 @@ import {
 } from "../ui/dialog";
 import { AuroraErrorBoundary } from "./base/AuroraErrorBoundary";
 
+/** Home Assistant weather states, in the dashboard's French. */
+const WEATHER_LABELS: Record<string, string> = {
+	"clear-night": "Nuit claire",
+	cloudy: "Nuageux",
+	exceptional: "Exceptionnel",
+	fog: "Brouillard",
+	hail: "Grêle",
+	lightning: "Orage",
+	"lightning-rainy": "Orage pluvieux",
+	partlycloudy: "Partiellement nuageux",
+	pouring: "Averse",
+	rainy: "Pluie",
+	snowy: "Neige",
+	"snowy-rainy": "Neige mêlée",
+	sunny: "Ensoleillé",
+	windy: "Vent",
+	"windy-variant": "Vent variable",
+	unknown: "Inconnu",
+};
+
+export const conditionLabel = (condition: string): string =>
+	WEATHER_LABELS[condition.toLowerCase()] ?? condition;
+
 function WeatherConditionIcon({
 	condition,
 	className = "w-4 h-4",
@@ -159,7 +182,7 @@ function LiveWeatherPill({
 							: "--°"}
 					</span>
 					<span className="text-[10px] text-white/50 capitalize">
-						{condition}
+						{conditionLabel(condition)}
 					</span>
 				</div>
 			</button>
@@ -193,7 +216,7 @@ function LiveWeatherPill({
 								: "--°"}
 						</span>
 						<span className="text-sm text-white/60 font-medium capitalize mt-1">
-							{condition}
+							{conditionLabel(condition)}
 						</span>
 					</div>
 

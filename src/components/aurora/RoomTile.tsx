@@ -124,6 +124,14 @@ export function RoomTile({
 	};
 
 	const actionable = ACTIONABLE_DOMAINS.has(domain) && !offline;
+	// A person with no usable picture (or one that fails to load) still needs a face on the wall.
+	const monogram =
+		domain === "person"
+			? (String(entity.attributes.friendly_name || entityId)
+					.trim()
+					.charAt(0)
+					.toUpperCase() ?? "")
+			: undefined;
 
 	return (
 		<Tile
@@ -135,6 +143,7 @@ export function RoomTile({
 					: entityIcon(entityId, deviceClass, entity.attributes.icon)
 			}
 			photo={photo}
+			monogram={monogram || undefined}
 			badge={badge}
 			ring={
 				metricStyle === "ring" && fraction !== null && range

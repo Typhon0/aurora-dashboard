@@ -1,4 +1,4 @@
-import { type EntityName, useEntity, useService } from "@hakit/core";
+import { type EntityName, useEntity, useService, useStore } from "@hakit/core";
 import { hsvaToRgba, rgbaToHsva } from "@uiw/color-convert";
 import Wheel from "@uiw/react-color-wheel";
 import {
@@ -28,6 +28,8 @@ interface Props {
 	entityId: EntityName;
 	className?: string;
 	titleOverride?: string;
+	/** Lights of one fixture, toggled together: on when any of them is on. */
+	groupEntityIds?: EntityName[];
 }
 
 // --- Haptics & Helpers ---
@@ -50,9 +52,29 @@ export const AuroraLightCard: React.FC<Props> = ({
 	entityId,
 	className,
 	titleOverride,
+	groupEntityIds,
 }) => {
 	const entity = useEntity(entityId);
 	const light = useService("light");
+
+	const groupIds =
+		groupEntityIds && groupEntityIds.length > 0 ? groupEntityIds : undefined;
+
+	// A primitive signature: the group is read without one hook per member, and
+	// an unrelated entity update never repaints the card.
+	const groupSignature = useStore((state) =>
+		groupIds
+			? groupIds
+					.map((id) => `${id}:${String(state.entities[id]?.state ?? "")}`)
+					.join("|")
+			: "",
+	);
+	const groupOn = useMemo(() => {
+		void groupSignature;
+		if (!groupIds) return 0;
+		const entities = useStore.getState().entities ?? {};
+		return groupIds.filter((id) => entities[id]?.state === "on").length;
+	}, [groupIds, groupSignature]);
 
 	// State
 	const [isOpen, setIsOpen] = useState(false);
@@ -67,9 +89,9 @@ export const AuroraLightCard: React.FC<Props> = ({
 	const lastHapticValue = useRef<number>(0);
 
 	// Entity Data
-	const isOn = entity.state === "on";
+	const isOn = groupIds ? groupOn > 0 : entity.state === "on";
 	const brightness =
-		isOn && entity.attributes.brightness
+		entity.state === "on" && entity.attributes.brightness
 			? Math.round((entity.attributes.brightness / 255) * 100)
 			: 0;
 
@@ -89,13 +111,19 @@ export const AuroraLightCard: React.FC<Props> = ({
 		| [number, number, number]
 		| undefined;
 
+	const targets = useMemo(() => groupIds ?? [entityId], [groupIds, entityId]);
+
 	const setTemperature = useCallback(
 		async (kelvinValue: number) => {
 			try {
-				await light.turnOn({
-					target: entityId,
-					serviceData: { color_temp_kelvin: Math.round(kelvinValue) },
-				});
+				await Promise.all(
+					targets.map((target) =>
+						light.turnOn({
+							target,
+							serviceData: { color_temp_kelvin: Math.round(kelvinValue) },
+						}),
+					),
+				);
 
 				// Haptics
 				if (Math.abs(kelvinValue - lastHapticValue.current) >= 150) {
@@ -106,7 +134,7 @@ export const AuroraLightCard: React.FC<Props> = ({
 				toast.error("Failed to set temperature");
 			}
 		},
-		[light, entityId],
+		[light, targets],
 	);
 
 	// Kelvin range, falling back cleanly when the integration sends no bounds
@@ -147,12 +175,12 @@ export const AuroraLightCard: React.FC<Props> = ({
 			e?.stopPropagation();
 			hapticFeedback(10);
 			try {
-				await light.toggle({ target: entityId });
+				await Promise.all(targets.map((target) => light.toggle({ target })));
 			} catch (e: unknown) {
 				toast.error("Failed to toggle light");
 			}
 		},
-		[light, entityId],
+		[light, targets],
 	);
 
 	const setBrightnessLevel = useCallback(
@@ -162,12 +190,16 @@ export const AuroraLightCard: React.FC<Props> = ({
 
 			try {
 				if (clamped === 0) {
-					await light.turnOff({ target: entityId });
+					await Promise.all(targets.map((target) => light.turnOff({ target })));
 				} else {
-					await light.turnOn({
-						target: entityId,
-						serviceData: { brightness: brightness255 },
-					});
+					await Promise.all(
+						targets.map((target) =>
+							light.turnOn({
+								target,
+								serviceData: { brightness: brightness255 },
+							}),
+						),
+					);
 				}
 
 				// Removed haptic from here since it's handled in drag
@@ -175,31 +207,47 @@ export const AuroraLightCard: React.FC<Props> = ({
 				console.error(e);
 			}
 		},
-		[light, entityId],
+		[light, targets],
 	);
 
 	const setColor = useCallback(
 		async (newHsva: typeof hsva) => {
 			try {
 				const rgba = hsvaToRgba(newHsva);
-				await light.turnOn({
-					target: entityId,
-					serviceData: { rgb_color: [rgba.r, rgba.g, rgba.b] },
-				});
+				await Promise.all(
+					targets.map((target) =>
+						light.turnOn({
+							target,
+							serviceData: { rgb_color: [rgba.r, rgba.g, rgba.b] },
+						}),
+					),
+				);
 				setHsva(newHsva);
 			} catch (e) {
 				toast.error("Failed to set color");
 			}
 		},
-		[light, entityId],
+		[light, targets],
 	);
 
 	// --- GESTURES (Complex Interaction Resolver) ---
 	const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const isLongPress = useRef(false);
+	const isPointerActive = useRef(false);
 	const dragThresholdMet = useRef(false);
 
-	const handlePointerDown = (_e: React.PointerEvent) => {
+	const clearLongPress = () => {
+		if (longPressTimer.current) {
+			clearTimeout(longPressTimer.current);
+			longPressTimer.current = null;
+		}
+	};
+
+	const handlePointerDown = (e: React.PointerEvent) => {
+		// Right/middle clicks belong to the context menu only.
+		if (typeof e.button === "number" && e.button !== 0) return;
+
+		isPointerActive.current = true;
 		isLongPress.current = false;
 		dragThresholdMet.current = false;
 
@@ -213,12 +261,17 @@ export const AuroraLightCard: React.FC<Props> = ({
 	};
 
 	const handlePointerUp = (
-		_e: React.MouseEvent | React.TouchEvent | React.PointerEvent,
+		e: React.MouseEvent | React.TouchEvent | React.PointerEvent,
 	) => {
-		if (longPressTimer.current) {
-			clearTimeout(longPressTimer.current);
-			longPressTimer.current = null;
+		clearLongPress();
+
+		const nonPrimary =
+			"button" in e && typeof e.button === "number" && e.button !== 0;
+		if (!isPointerActive.current || nonPrimary) {
+			isPointerActive.current = false;
+			return;
 		}
+		isPointerActive.current = false;
 
 		if (isLongPress.current) return;
 		if (dragThresholdMet.current) return;
@@ -228,8 +281,13 @@ export const AuroraLightCard: React.FC<Props> = ({
 		toggle();
 	};
 
+	const handlePointerCancel = () => {
+		clearLongPress();
+		isPointerActive.current = false;
+	};
+
 	const handleDragStart = (info: any) => {
-		if (!isOn) return;
+		if (!isPointerActive.current || !isOn || groupIds) return;
 		dragThresholdMet.current = true;
 		if (longPressTimer.current) clearTimeout(longPressTimer.current);
 
@@ -283,11 +341,15 @@ export const AuroraLightCard: React.FC<Props> = ({
 				whileTap={{ scale: 0.96 }}
 				onPointerDown={handlePointerDown}
 				onPointerUp={handlePointerUp}
+				onPointerLeave={handlePointerCancel}
+				onPointerCancel={handlePointerCancel}
 				onPanStart={(_e, info) => handleDragStart(info)}
 				onPan={(_e, info) => handleDrag(info)}
 				onPanEnd={handleDragEnd}
 				onContextMenu={(e) => {
 					e.preventDefault();
+					isPointerActive.current = false;
+					clearLongPress();
 					// Fallback for desktop right-click
 					if (!isLongPress.current) {
 						hapticFeedback(50);
@@ -296,9 +358,9 @@ export const AuroraLightCard: React.FC<Props> = ({
 				}}
 				className={cn(
 					"relative flex flex-col justify-between p-4 overflow-hidden select-none cursor-pointer touch-none",
-					"rounded-[24px] bg-zinc-900/40 backdrop-blur-3xl",
+					"rounded-[24px] bg-zinc-900/40",
 					"border border-white/5 ring-1 ring-white/10 ring-inset",
-					"shadow-xl shadow-black/20 group h-full",
+					"shadow-xl shadow-black/20 group h-full min-h-0",
 					className,
 				)}
 			>
@@ -332,7 +394,7 @@ export const AuroraLightCard: React.FC<Props> = ({
 				<div className="relative z-10 flex justify-between items-start">
 					<div
 						className={cn(
-							"w-10 h-10 rounded-2xl flex items-center justify-center backdrop-blur-xl border transition-all duration-300",
+							"w-10 h-10 rounded-2xl flex items-center justify-center border transition-all duration-300",
 							isOn
 								? "bg-white/20 border-white/20 shadow-[0_0_15px_rgba(255,255,255,0.2)]"
 								: "bg-white/5 border-white/10",
@@ -357,17 +419,17 @@ export const AuroraLightCard: React.FC<Props> = ({
 				</div>
 
 				{/* Footer */}
-				<div className="relative z-10 mt-auto">
+				<div className="relative z-10 mt-auto min-h-0 overflow-hidden">
 					<div className="text-sm font-medium text-white/90 truncate">
 						{friendly}
 					</div>
 					<div className="text-xs text-zinc-400 font-medium flex items-center gap-1">
 						{isOn ? (
 							<span className="text-emerald-400 flex items-center gap-1">
-								On <span className="w-1 h-1 rounded-full bg-emerald-400" />
+								Allumé <span className="w-1 h-1 rounded-full bg-emerald-400" />
 							</span>
 						) : (
-							"Off"
+							"Éteint"
 						)}
 					</div>
 				</div>
@@ -375,7 +437,7 @@ export const AuroraLightCard: React.FC<Props> = ({
 				{/* Drag Hint Overlay */}
 				{isOn && !isDragging && (
 					<div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none">
-						<div className="w-1 h-8 rounded-full bg-white/20 backdrop-blur-md" />
+						<div className="w-1 h-8 rounded-full bg-white/20" />
 					</div>
 				)}
 			</motion.div>
@@ -388,7 +450,11 @@ export const AuroraLightCard: React.FC<Props> = ({
 					if (!o) setTimeout(() => setView("inspector"), 300);
 				}}
 			>
-				<DialogContent className="bg-[#1c1c1e]/80 border-white/10 shadow-2xl sm:max-w-[400px] sm:rounded-[36px] p-0 overflow-hidden text-zinc-100">
+				<DialogContent
+					onOpenAutoFocus={(event) => event.preventDefault()}
+					onCloseAutoFocus={(event) => event.preventDefault()}
+					className="bg-[#1c1c1e]/80 border-white/10 shadow-2xl sm:max-w-[400px] sm:rounded-[36px] p-0 overflow-hidden text-zinc-100"
+				>
 					<AnimatePresence mode="wait">
 						{/* INSPECTOR VIEW */}
 						{view === "inspector" && (

@@ -101,8 +101,19 @@ export function AuroraPictureCard({
 
 	// Long Press Logic
 	const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const pointerActive = useRef(false);
 
-	const handlePointerDown = () => {
+	const clearLongPress = () => {
+		if (longPressTimer.current) {
+			clearTimeout(longPressTimer.current);
+			longPressTimer.current = null;
+		}
+	};
+
+	const handlePointerDown = (e: React.PointerEvent) => {
+		// Right/middle clicks only open the inspector, never start a gesture.
+		if (typeof e.button === "number" && e.button !== 0) return;
+		pointerActive.current = true;
 		longPressTimer.current = setTimeout(() => {
 			vibrate(50);
 			setIsOpen(true);
@@ -110,10 +121,20 @@ export function AuroraPictureCard({
 		}, 500); // 500ms for long press
 	};
 
-	const handlePointerUp = () => {
+	const handlePointerUp = (e: React.PointerEvent) => {
+		// A non-primary button must never resolve into a tap action.
+		if (
+			!pointerActive.current ||
+			(typeof e.button === "number" && e.button !== 0)
+		) {
+			pointerActive.current = false;
+			clearLongPress();
+			return;
+		}
+		pointerActive.current = false;
+
 		if (longPressTimer.current) {
-			clearTimeout(longPressTimer.current);
-			longPressTimer.current = null;
+			clearLongPress();
 			// Tap interaction handled by specific buttons now, or general modal open
 			// But for Light/Cover gestures, we might want to keep tap-to-toggle if no button is clicked?
 			// The user requested "No on/off button... pause/play on hover".
@@ -122,10 +143,8 @@ export function AuroraPictureCard({
 	};
 
 	const handlePointerCancel = () => {
-		if (longPressTimer.current) {
-			clearTimeout(longPressTimer.current);
-			longPressTimer.current = null;
-		}
+		pointerActive.current = false;
+		clearLongPress();
 	};
 
 	// 2. GESTURE LOGIC (Vertical Slide)
@@ -193,6 +212,13 @@ export function AuroraPictureCard({
 				onPointerDown={handlePointerDown}
 				onPointerUp={handlePointerUp}
 				onPointerLeave={handlePointerCancel}
+				onPointerCancel={handlePointerCancel}
+				onContextMenu={(e) => {
+					e.preventDefault();
+					pointerActive.current = false;
+					clearLongPress();
+					setIsOpen(true);
+				}}
 				drag={isLight || isCover ? "y" : false}
 				dragConstraints={{ top: 0, bottom: 0 }}
 				dragElastic={0.1}

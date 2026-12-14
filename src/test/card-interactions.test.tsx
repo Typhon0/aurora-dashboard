@@ -3,10 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import { AuroraAlarmCard } from "../components/aurora/AuroraAlarmCard";
 import { AuroraClimateCard } from "../components/aurora/AuroraClimateCard";
 import { AuroraCoverCard } from "../components/aurora/AuroraCoverCard";
+import { AuroraEvChargerCard } from "../components/aurora/AuroraEvChargerCard";
+import { AuroraLightCard } from "../components/aurora/AuroraLightCard";
 import { AuroraLockCard } from "../components/aurora/AuroraLockCard";
 import { AuroraNumberCard } from "../components/aurora/AuroraNumberCard";
 import { AuroraSelectCard } from "../components/aurora/AuroraSelectCard";
 import { AuroraTimerCard } from "../components/aurora/AuroraTimerCard";
+import { AuroraTriggerCard } from "../components/aurora/AuroraTriggerCard";
 import { renderAurora } from "./utils/renderAurora";
 
 describe("card pointer, touch & state interactions", () => {
@@ -156,5 +159,149 @@ describe("card pointer, touch & state interactions", () => {
 		expect(screen.getByText("Indisponible")).toBeInTheDocument();
 		expect(screen.getByText("Bloqué")).toBeInTheDocument();
 		expect(screen.getByText("Batterie 0%")).toBeInTheDocument();
+	});
+});
+
+describe("right-click opens the inspector and never runs the primary action", () => {
+	const rightClick = (el: Element) => {
+		fireEvent.pointerDown(el, { button: 2 });
+		fireEvent.pointerUp(el, { button: 2 });
+		fireEvent.contextMenu(el);
+	};
+
+	const lampEntities = [
+		{
+			entity_id: "light.lamp",
+			state: "on",
+			attributes: { friendly_name: "Lamp", brightness: 180 },
+		},
+	];
+
+	it("AuroraLightCard opens the dialog without toggling", () => {
+		const onCallService = vi.fn();
+		const { container } = renderAurora(
+			<AuroraLightCard entityId={"light.lamp" as never} />,
+			{ entities: lampEntities, onCallService, resetEntities: true },
+		);
+
+		rightClick(container.querySelector(".cursor-pointer")!);
+
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
+		expect(onCallService).not.toHaveBeenCalled();
+	});
+
+	it("AuroraLightCard still toggles on a primary tap", () => {
+		const onCallService = vi.fn();
+		const { container } = renderAurora(
+			<AuroraLightCard entityId={"light.lamp" as never} />,
+			{ entities: lampEntities, onCallService, resetEntities: true },
+		);
+
+		const tile = container.querySelector(".cursor-pointer")!;
+		fireEvent.pointerDown(tile, { button: 0 });
+		fireEvent.pointerUp(tile, { button: 0 });
+
+		expect(onCallService).toHaveBeenCalledWith(
+			expect.objectContaining({
+				domain: "light",
+				service: "toggle",
+				target: "light.lamp",
+			}),
+		);
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+	});
+
+	it("AuroraEvChargerCard opens the dialog without pausing the session", () => {
+		vi.useFakeTimers();
+		try {
+			const onCallService = vi.fn();
+			const { container } = renderAurora(
+				<AuroraEvChargerCard
+					entityId={"sensor.wallbox_status" as never}
+					toggleEntityId={"switch.wallbox_pause_resume" as never}
+				/>,
+				{
+					entities: [
+						{
+							entity_id: "sensor.wallbox_status",
+							state: "charging",
+							attributes: { friendly_name: "Borne garage" },
+						},
+						{
+							entity_id: "switch.wallbox_pause_resume",
+							state: "on",
+							attributes: { friendly_name: "Pause borne" },
+						},
+					],
+					onCallService,
+					resetEntities: true,
+				},
+			);
+
+			const card = container.querySelector(".touch-none") as HTMLElement;
+			fireEvent.pointerDown(card, { button: 2 });
+			// A right-click must not arm the long press that pauses the session.
+			vi.advanceTimersByTime(600);
+			expect(onCallService).not.toHaveBeenCalled();
+
+			vi.useRealTimers();
+			fireEvent.pointerUp(card, { button: 2 });
+			fireEvent.contextMenu(card);
+
+			expect(screen.getByRole("dialog")).toBeInTheDocument();
+			expect(onCallService).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("AuroraTriggerCard opens the inspector without running the script", () => {
+		const onCallService = vi.fn();
+		const { container } = renderAurora(
+			<AuroraTriggerCard
+				domain="script"
+				target={"script.morning" as never}
+				title="Morning"
+			/>,
+			{
+				entities: [
+					{
+						entity_id: "script.morning",
+						state: "off",
+						attributes: { friendly_name: "Morning" },
+					},
+				],
+				onCallService,
+				resetEntities: true,
+			},
+		);
+
+		rightClick(container.querySelector(".aspect-square")!);
+
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
+		expect(onCallService).not.toHaveBeenCalled();
+	});
+
+	it("AuroraCoverCard opens the inspector without moving the cover", () => {
+		const onCallService = vi.fn();
+		const { container } = renderAurora(
+			<AuroraCoverCard entityId={"cover.blinds" as never} />,
+			{
+				entities: [
+					{
+						entity_id: "cover.blinds",
+						state: "closed",
+						attributes: { friendly_name: "Blinds", current_position: 0 },
+					},
+				],
+				onCallService,
+				resetEntities: true,
+			},
+		);
+
+		rightClick(container.querySelector(".touch-none")!);
+
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
+		expect(onCallService).not.toHaveBeenCalled();
 	});
 });

@@ -79,25 +79,43 @@ export function AuroraButtonCard({ entityId, className, title }: Props) {
 
 	// Long Press Logic
 	const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const handlePointerDown = () => {
+	const pointerActive = useRef(false);
+
+	const clearLongPress = () => {
+		if (longPressTimer.current) {
+			clearTimeout(longPressTimer.current);
+			longPressTimer.current = null;
+		}
+	};
+
+	const handlePointerDown = (e: React.PointerEvent) => {
+		// Right/middle clicks only open the inspector, never toggle.
+		if (typeof e.button === "number" && e.button !== 0) return;
+		pointerActive.current = true;
 		longPressTimer.current = setTimeout(() => {
 			vibrate(50);
 			setIsOpen(true);
 			longPressTimer.current = null;
 		}, 500);
 	};
-	const handlePointerUp = () => {
+	const handlePointerUp = (e: React.PointerEvent) => {
+		if (
+			!pointerActive.current ||
+			(typeof e.button === "number" && e.button !== 0)
+		) {
+			pointerActive.current = false;
+			clearLongPress();
+			return;
+		}
+		pointerActive.current = false;
 		if (longPressTimer.current) {
-			clearTimeout(longPressTimer.current);
-			longPressTimer.current = null;
+			clearLongPress();
 			handleAction(); // Short tap = Toggle/Press
 		}
 	};
 	const handlePointerLeave = () => {
-		if (longPressTimer.current) {
-			clearTimeout(longPressTimer.current);
-			longPressTimer.current = null;
-		}
+		pointerActive.current = false;
+		clearLongPress();
 	};
 
 	return (
@@ -107,6 +125,13 @@ export function AuroraButtonCard({ entityId, className, title }: Props) {
 				onPointerDown={handlePointerDown}
 				onPointerUp={handlePointerUp}
 				onPointerLeave={handlePointerLeave}
+				onPointerCancel={handlePointerLeave}
+				onContextMenu={(e) => {
+					e.preventDefault();
+					pointerActive.current = false;
+					clearLongPress();
+					setIsOpen(true);
+				}}
 				whileTap={{ scale: 0.95 }}
 				className={cn(
 					"relative overflow-hidden rounded-[24px] flex flex-col items-start justify-between p-5 text-left group touch-none select-none outline-none cursor-pointer",

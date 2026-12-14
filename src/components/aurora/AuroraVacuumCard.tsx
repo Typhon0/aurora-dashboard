@@ -306,9 +306,10 @@ export const AuroraVacuumCard: React.FC<AuroraVacuumCardProps> = ({
 						setOpen(true);
 					}}
 					className={cn(
-						"relative flex flex-col justify-between p-5 select-none cursor-pointer group overflow-hidden",
+						"relative flex flex-col justify-between p-4 select-none cursor-pointer group overflow-hidden h-full min-h-0",
 						"rounded-[24px]",
-						"bg-zinc-900/40 backdrop-blur-3xl",
+						// `Card` ships `backdrop-blur-[40px]`; the wall owns its blur budget.
+						"bg-zinc-900/40 backdrop-blur-none",
 						"ring-1 ring-white/10 ring-inset",
 						"border border-white/5",
 						"shadow-xl shadow-black/20",
@@ -394,7 +395,7 @@ export const AuroraVacuumCard: React.FC<AuroraVacuumCardProps> = ({
 						</div>
 					</div>
 
-					<div className="flex flex-col gap-2 relative z-10">
+					<div className="flex flex-col gap-2 relative z-10 min-h-0 overflow-hidden">
 						<span className="text-xs tracking-wider uppercase text-zinc-500 font-medium truncate">
 							{friendly}
 						</span>

@@ -195,6 +195,8 @@ export function AuroraFanCard({
 	}, []);
 
 	const handleStart = (e: React.MouseEvent | React.TouchEvent) => {
+		// Right/middle clicks only open the details panel, never move the slider.
+		if ("button" in e && typeof e.button === "number" && e.button !== 0) return;
 		setIsDragging(true);
 		handleMove(
 			"touches" in e ? e.touches[0].clientY : (e as React.MouseEvent).clientY,
@@ -250,18 +252,18 @@ export function AuroraFanCard({
 					setShowDetails(true);
 				}}
 				className={cn(
-					"relative flex flex-col justify-between p-5 select-none cursor-grab active:cursor-grabbing overflow-hidden touch-none",
-					"rounded-[32px]", // Super-ellipse
-					"bg-zinc-900/40 backdrop-blur-3xl", // Thick Glass
+					"relative flex flex-col justify-between p-4 select-none cursor-grab active:cursor-grabbing overflow-hidden touch-none",
+					"rounded-[24px]", // Super-ellipse
+					"bg-zinc-900/40", // Tinted glass, no blur pass
 					"border border-white/5 ring-1 ring-white/10 ring-inset",
 					"group transition-all duration-300",
-					"h-full",
+					"h-full min-h-0",
 					className,
 				)}
 			>
 				{/* Background Progress Fill (Vertical) */}
 				<div
-					className="absolute bottom-0 left-0 right-0 transition-all duration-300 ease-out bg-white/5 backdrop-blur-sm pointer-events-none"
+					className="absolute bottom-0 left-0 right-0 transition-all duration-300 ease-out bg-white/5 pointer-events-none"
 					style={{
 						height: `${localPerc}%`,
 						opacity: localPerc > 0 ? 1 : 0,
@@ -280,7 +282,7 @@ export function AuroraFanCard({
 
 				{/* Header: Minimal Icon + Name + Toggle */}
 				<div className="relative z-10 flex justify-between items-start pointer-events-none">
-					<div className="flex items-center gap-2.5">
+					<div className="flex min-w-0 flex-1 items-center gap-2.5">
 						<Icon
 							className={cn(
 								"w-5 h-5 transition-all duration-1000",
@@ -292,7 +294,7 @@ export function AuroraFanCard({
 									localPerc > 0 ? `${3000 / Math.max(10, localPerc)}ms` : "0ms",
 							}}
 						/>
-						<span className="text-sm font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors truncate max-w-[100px]">
+						<span className="text-sm font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors min-w-0 truncate">
 							{entity.attributes.friendly_name?.replace(" Fan", "") || "Fan"}
 						</span>
 					</div>
@@ -313,13 +315,15 @@ export function AuroraFanCard({
 				</div>
 
 				{/* Main Value - Minimal Typography */}
-				<div className="relative z-10 mt-auto pl-0.5 pointer-events-none">
+				<div className="relative z-10 mt-auto min-h-0 overflow-hidden pl-0.5 pointer-events-none">
 					<div className="flex items-baseline gap-1 group-hover:-translate-y-1 transition-transform duration-500 ease-out">
-						<span className="text-4xl font-light tracking-tight text-white/90">
+						<span className="text-3xl font-light tracking-tight text-white/90">
 							{isOn ? `${Math.round(localPerc)}` : "Off"}
 						</span>
 						{isOn && (
-							<span className="text-sm font-medium text-zinc-500 mb-1">%</span>
+							<span className="text-base font-medium text-zinc-400 mb-1">
+								%
+							</span>
 						)}
 					</div>
 				</div>

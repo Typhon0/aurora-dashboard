@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AddCardDialog } from "@/components/aurora/AddCardDialog";
 import { AuroraFabCard } from "@/components/aurora/AuroraFabCard";
 import { AuroraRoomSheet } from "@/components/aurora/AuroraRoomSheet";
-import { DashboardHeaderStatus } from "@/components/aurora/DashboardHeaderStatus";
+import {
+	conditionLabel,
+	DashboardHeaderStatus,
+} from "@/components/aurora/DashboardHeaderStatus";
 import { EnergyKPICards } from "@/components/aurora/energy/EnergyKPICards";
 import { Tile } from "@/components/aurora/primitives/Tile";
 import type { EnergyConfig } from "@/lib/energyConfig";
@@ -61,16 +64,27 @@ describe("responsive dashboard shell", () => {
 			.parentElement as HTMLElement;
 		expect(dock.className).toContain("bottom-3");
 		expect(dock.className).toContain("md:left-4");
+		// The section under the greeting speaks French, like the rest.
+		expect(screen.getByText("Accueil")).toBeInTheDocument();
 	});
 
-	it("keeps 170px kiosk rows at 1920 and tightens them on a phone", () => {
+	it("names weather conditions in French", () => {
+		expect(conditionLabel("cloudy")).toBe("Nuageux");
+		expect(conditionLabel("partlycloudy")).toBe("Partiellement nuageux");
+		expect(conditionLabel("rainy")).toBe("Pluie");
+		// An unknown integration condition is passed through, never hidden.
+		expect(conditionLabel("ashfall")).toBe("ashfall");
+	});
+
+	it("keeps the whole kiosk wall on 1080p and tightens rows on a phone", () => {
 		setViewport(1920);
 		const { unmount } = renderAurora(<Dashboard />, {
 			resetEntities: true,
 			entities: roomEntities,
 		});
-		// A room section is a 2×3 `tall` card: three 170px rows, two gutters.
-		expect(gridItemHeight()).toBe("550px");
+		// A room section is a 2×3 `tall` card: three 142px rows, two gutters.
+		// Eight of them, two rows high, fit under the header on 1920×1080.
+		expect(gridItemHeight()).toBe("458px");
 		unmount();
 
 		setViewport(390);

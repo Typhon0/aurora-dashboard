@@ -22,7 +22,9 @@ describe("media player card", () => {
 			},
 		);
 
-		const root = screen.getByText("Not Playing").closest('[data-slot="card"]');
+		const root = screen
+			.getByText("Rien en lecture")
+			.closest('[data-slot="card"]');
 		expect(root?.className).toContain("flex-row");
 		expect(screen.getByText("Séjour")).toBeInTheDocument();
 	});

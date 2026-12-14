@@ -2,6 +2,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { AuroraSelectCard } from "@/components/aurora/AuroraSelectCard";
 import { AuroraTriggerCard } from "@/components/aurora/AuroraTriggerCard";
+import { RoomEntityCell } from "@/lib/domainCards";
 import { renderAurora } from "./utils/renderAurora";
 
 // The room mapping hands these two cards a `className` that fills the cell:
@@ -62,5 +63,22 @@ describe("cards in a room cell", () => {
 		// The card still runs the script from its own tile.
 		fireEvent.click(tile);
 		expect(screen.getByText("Night routine")).toBeInTheDocument();
+	});
+
+	it("keeps a cell from stretching its grid row", () => {
+		renderAurora(<RoomEntityCell entityId={"select.mode" as never} />, {
+			resetEntities: true,
+			entities: [
+				{
+					entity_id: "select.mode",
+					state: "Eco",
+					attributes: { friendly_name: "HVAC Mode", options: ["Eco", "Boost"] },
+				},
+			],
+		});
+
+		const cell = screen.getByRole("group", { name: "HVAC Mode" });
+		expect(cell.className).toContain("overflow-hidden");
+		expect(cell.className).toContain("min-h-0");
 	});
 });

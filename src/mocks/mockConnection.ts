@@ -335,6 +335,17 @@ export function createMockConnection(
 			}
 
 			const type = typeof message.type === "string" ? message.type : "";
+			// A demo or test home exposes no device registry: the pickers fall
+			// back to the entities the store does hold.
+			if (type === "config/device_registry/list") {
+				return [] as Result;
+			}
+			if (type === "config/entity_registry/list_for_display") {
+				return { entities: [] } as Result;
+			}
+			if (type === "config/area_registry/list") {
+				return [] as Result;
+			}
 			if (type === "camera/capabilities") {
 				return { frontend_stream_types: [] } as Result;
 			}

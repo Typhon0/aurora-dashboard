@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { describeRoomStatus } from "../../lib/roomStatus";
 import { cn } from "../../lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 import { Slider } from "../ui/slider";
@@ -28,6 +29,9 @@ interface AuroraClimateProps {
 	entityId: EntityName;
 	className?: string;
 	stepOverride?: number;
+	/** Schedule that owns this thermostat: shows `Planning actif` / `éco`. */
+	scheduleEntityId?: EntityName;
+	titleOverride?: string;
 }
 
 // --- Haptics ---
@@ -97,8 +101,14 @@ export function AuroraClimateCard({
 	entityId,
 	className,
 	stepOverride,
+	scheduleEntityId,
+	titleOverride,
 }: AuroraClimateProps) {
 	const entity = useEntity(entityId);
+	const schedule = useEntity(
+		(scheduleEntityId ?? "__none__.schedule") as EntityName,
+		{ returnNullIfNotFound: true },
+	);
 	const climate = useService("climate");
 	const [open, setOpen] = useState(false);
 	const [view, setView] = useState<"controls" | "settings">("controls");
@@ -106,6 +116,11 @@ export function AuroraClimateCard({
 	// Attributes
 	const attrs = entity.attributes;
 	const hvacMode = entity.state;
+	const isDead = ["unavailable", "unknown", ""].includes(
+		String(hvacMode ?? "")
+			.trim()
+			.toLowerCase(),
+	);
 	const hvacAction = attrs.hvac_action;
 	const humidity = attrs.current_humidity;
 
@@ -127,6 +142,7 @@ export function AuroraClimateCard({
 	const currentFanMode = attrs.fan_mode;
 	const currentPresetMode = attrs.preset_mode;
 
+	const scheduleStatus = describeRoomStatus(String(schedule?.state ?? ""), "");
 	const config = getModeConfig(hvacMode);
 	const ModeIcon = config.icon;
 	const isActive = hvacMode !== "off";
@@ -203,6 +219,8 @@ export function AuroraClimateCard({
 	// --- POINTER HANDLERS (Drag on Card) ---
 	const isPointerDown = useRef(false);
 	const handlePointerDown = (e: React.PointerEvent) => {
+		// Right/middle clicks only open the inspector, never start a drag.
+		if ("button" in e && typeof e.button === "number" && e.button !== 0) return;
 		isPointerDown.current = true;
 		// We start tracking, but don't claim 'dragging' yet until threshold
 		if (!isActive || isRangeMode) return; // Disable drag for off/range for simplicity initially
@@ -248,6 +266,10 @@ export function AuroraClimateCard({
 	};
 
 	const handlePointerUp = (e: React.PointerEvent) => {
+		if (typeof e.button === "number" && e.button !== 0) {
+			isPointerDown.current = false;
+			return;
+		}
 		if (!isPointerDown.current) return;
 		isPointerDown.current = false;
 		if (isDragging) {
@@ -313,9 +335,14 @@ export function AuroraClimateCard({
 				onPointerUp={handlePointerUp}
 				onPointerLeave={handlePointerLeave}
 				onPointerCancel={handlePointerLeave}
+				onContextMenu={(e) => {
+					e.preventDefault();
+					isPointerDown.current = false;
+					setOpen(true);
+				}}
 				className={cn(
-					"group @container relative h-full w-full select-none cursor-pointer overflow-hidden touch-none",
-					"rounded-[32px] bg-zinc-950 border border-white/5",
+					"group @container relative h-full min-h-0 w-full select-none cursor-pointer overflow-hidden touch-none p-4",
+					"rounded-[24px] bg-zinc-950 border border-white/5",
 					className,
 				)}
 			>
@@ -337,7 +364,7 @@ export function AuroraClimateCard({
 				{/* Drag Overlay Hint */}
 				<div
 					className={cn(
-						"absolute inset-0 flex items-center justify-center bg-black/20 backdrop-blur-[2px] opacity-0 transition-opacity pointer-events-none z-20",
+						"absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 transition-opacity pointer-events-none z-20",
 						isDragging && "opacity-100",
 					)}
 				>
@@ -350,7 +377,7 @@ export function AuroraClimateCard({
 					</div>
 				</div>
 
-				<div className="relative z-10 w-full h-full flex flex-col p-4">
+				<div className="relative z-10 w-full h-full min-h-0 overflow-hidden flex flex-col">
 					<div className="flex justify-between items-start pointer-events-none">
 						<ModeIcon
 							className={cn(
@@ -366,28 +393,40 @@ export function AuroraClimateCard({
 					</div>
 
 					<div className="flex-1 flex flex-col justify-center items-center pointer-events-none">
-						<div className="flex items-start -space-x-1">
+						{isDead || hvacMode === "off" ? (
 							<span
 								className={cn(
-									"font-light tracking-tighter tabular-nums leading-none",
-									"text-5xl @[180px]:text-7xl",
-									isActive ? "text-white" : "text-zinc-600",
+									"font-light tracking-tight leading-none",
+									"text-2xl @[180px]:text-3xl",
+									"text-zinc-500",
 								)}
 							>
-								{localValue ??
-									(isRangeMode
-										? `${targetLow}-${targetHigh}`
-										: `${targetTemp || minTemp}`)}
+								{isDead ? "Arrêt" : "Standby"}
 							</span>
-							<span
-								className={cn(
-									"text-2xl font-light mt-1",
-									isActive ? "text-zinc-400" : "text-zinc-700",
-								)}
-							>
-								°
-							</span>
-						</div>
+						) : (
+							<div className="flex items-start -space-x-1">
+								<span
+									className={cn(
+										"font-light tracking-tighter tabular-nums leading-none",
+										"text-3xl @[180px]:text-4xl",
+										isActive ? "text-white" : "text-zinc-600",
+									)}
+								>
+									{localValue ??
+										(isRangeMode
+											? `${targetLow}-${targetHigh}`
+											: `${targetTemp || minTemp}`)}
+								</span>
+								<span
+									className={cn(
+										"text-base font-medium mt-1",
+										isActive ? "text-zinc-400" : "text-zinc-700",
+									)}
+								>
+									°
+								</span>
+							</div>
+						)}
 						{isActive && !isRangeMode && (
 							<div className="h-1 w-8 rounded-full bg-white/10 mt-2 opacity-0 group-hover:opacity-100 transition-opacity" />
 						)}
@@ -395,8 +434,13 @@ export function AuroraClimateCard({
 
 					<div className="mt-auto pointer-events-none">
 						<div className="text-sm font-medium text-zinc-400 truncate">
-							{entity.attributes.friendly_name}
+							{titleOverride ?? entity.attributes.friendly_name}
 						</div>
+						{scheduleStatus ? (
+							<div className="truncate text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+								{scheduleStatus}
+							</div>
+						) : null}
 					</div>
 				</div>
 			</motion.div>
@@ -412,7 +456,11 @@ export function AuroraClimateCard({
 					setOpen(o);
 				}}
 			>
-				<DialogContent className="max-w-[400px] p-0 bg-[#1c1c1e]/90 border border-white/10 rounded-[36px] shadow-2xl overflow-hidden text-zinc-100">
+				<DialogContent
+					onOpenAutoFocus={(event) => event.preventDefault()}
+					onCloseAutoFocus={(event) => event.preventDefault()}
+					className="max-w-[400px] p-0 bg-[#1c1c1e]/90 border border-white/10 rounded-[36px] shadow-2xl overflow-hidden text-zinc-100"
+				>
 					<AnimatePresence mode="wait">
 						{view === "controls" && (
 							<motion.div

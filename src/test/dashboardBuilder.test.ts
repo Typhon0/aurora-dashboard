@@ -4,6 +4,7 @@ import {
 	buildDashboardFromEntities,
 	buildFirstRunDashboard,
 	buildRoomWallDashboard,
+	rebuildRoomSectionFromEntities,
 } from "@/lib/dashboardBuilder";
 
 const entity = (
@@ -181,5 +182,148 @@ describe("buildFirstRunDashboard", () => {
 		expect(cards.length).toBeGreaterThan(0);
 		expect(cards.map((card) => card.type)).not.toContain("area");
 		expect(cards[0].type).toBe("time");
+	});
+
+	it("links a room's own heating schedule and target to its section", () => {
+		const cards = build([
+			entity("light.lampe_salon"),
+			entity("schedule.salon_heating", "on"),
+			entity("sensor.salon_temperature", "20.5", {
+				device_class: "temperature",
+				unit_of_measurement: "°C",
+			}),
+			entity("light.lampe_bureau"),
+			entity("schedule.bureau_heating", "off"),
+		]);
+
+		expect(cards.find((card) => card.title === "Salon")).toMatchObject({
+			statusEntityId: "schedule.salon_heating",
+			targetEntityId: "sensor.salon_temperature",
+		});
+		// The office schedule drives no target, and never leaks into the salon.
+		expect(cards.find((card) => card.title === "Bureau")).toMatchObject({
+			statusEntityId: "schedule.bureau_heating",
+		});
+		expect(
+			cards.find((card) => card.title === "Bureau")?.targetEntityId,
+		).toBeUndefined();
+	});
+
+	it("parks a vehicle in the room its entities name", () => {
+		const cards = build([
+			entity("sensor.wallbox_power", "7.4", { device_class: "power" }),
+			entity("switch.wallbox_charge", "on"),
+			entity("lock.tesla_model_3_lock", "locked"),
+			entity("cover.tesla_model_3_cover", "closed"),
+			entity("climate.tesla_model_3_climate", "off"),
+			entity("sensor.tesla_model_3_battery", "72"),
+			entity("light.cuisine_spot"),
+		]);
+
+		const room = cards.find((card) => card.roomKey === "energie");
+		expect(room?.cellSpecs?.["lock.tesla_model_3_lock"]).toMatchObject({
+			kind: "vehicle_cell",
+			entityId: "lock.tesla_model_3_lock",
+		});
+		expect(
+			room?.cellSpecs?.["lock.tesla_model_3_lock"]?.secondaryEntityIds,
+		).toEqual(expect.arrayContaining(["sensor.tesla_model_3_battery"]));
+		// The car is already on the wall, in its room: a second card would show
+		// the same vehicle twice.
+		expect(cards.some((card) => card.type === "car")).toBe(false);
+	});
+
+	it("keeps the standalone car card when the vehicle names no room", () => {
+		const cards = build([
+			entity("lock.car_lock", "locked"),
+			entity("cover.car_cover", "closed"),
+			entity("climate.car_climate", "off"),
+			entity("light.cuisine_spot"),
+		]);
+
+		expect(cards.some((card) => card.type === "car")).toBe(true);
+	});
+
+	it("resolves the cells of a room section before it is stored", () => {
+		const cards = build([
+			entity("water_heater.buanderie_hot_water", "eco", {
+				friendly_name: "Buanderie Ballon",
+				current_temperature: 54,
+			}),
+			entity("sensor.buanderie_hot_water_dhw_storage_temperature", "54.2", {
+				friendly_name: "Buanderie Sonde",
+				device_class: "temperature",
+			}),
+			entity("light.buanderie_spot"),
+		]);
+
+		const room = cards.find((card) => card.type === "area");
+		expect(room?.roomKey).toBe("buanderie");
+		expect(room?.cellSpecs?.["water_heater.buanderie_hot_water"]).toMatchObject(
+			{
+				kind: "water_heater",
+				temperatureSensorId:
+					"sensor.buanderie_hot_water_dhw_storage_temperature",
+			},
+		);
+	});
+});
+
+describe("rebuildRoomSectionFromEntities", () => {
+	const cuisine = () =>
+		Object.fromEntries(
+			[
+				entity("sensor.cuisine_timers", "unavailable", {
+					friendly_name: "Cuisine Timers",
+					next_timer_status: "none",
+				}),
+				entity("media_player.cuisine", "idle", {
+					friendly_name: "Cuisine",
+				}),
+			].map((item) => [item.entity_id, item]),
+		);
+
+	it("re-reads the room's entities and its smart-display cell from HA", () => {
+		const rebuilt = rebuildRoomSectionFromEntities("cuisine", cuisine());
+
+		expect(rebuilt).not.toBeNull();
+		expect(rebuilt?.entityId).toBe("sensor.cuisine_timers");
+		expect(rebuilt?.entityIds).toEqual(["sensor.cuisine_timers"]);
+		// The display is resolved with its partners, not as a bare sensor tile:
+		// the kitchen speaker it drives comes from the same store.
+		expect(rebuilt?.cellSpecs?.["sensor.cuisine_timers"]).toMatchObject({
+			kind: "nest_hub",
+			entityId: "sensor.cuisine_timers",
+			timersEntityId: "sensor.cuisine_timers",
+			mediaPlayerEntityId: "media_player.cuisine",
+		});
+	});
+
+	it("returns null for a room the store no longer exposes", () => {
+		expect(rebuildRoomSectionFromEntities("buanderie", cuisine())).toBeNull();
+	});
+
+	it("keeps a vehicle in the room its entities name", () => {
+		const rebuilt = rebuildRoomSectionFromEntities(
+			"energie",
+			Object.fromEntries(
+				[
+					// The room needs one of its own entities: vehicle readings
+					// never form a room bucket on their own.
+					entity("sensor.wallbox_power", "7.4", { device_class: "power" }),
+					entity("switch.wallbox_charge", "on"),
+					entity("lock.tesla_model_3_lock", "locked"),
+					entity("cover.tesla_model_3_cover", "closed"),
+					entity("climate.tesla_model_3_climate", "off"),
+					entity("sensor.tesla_model_3_battery", "72"),
+					entity("light.cuisine_spot", "on"),
+				].map((item) => [item.entity_id, item]),
+			),
+		);
+
+		expect(rebuilt?.cellSpecs?.["lock.tesla_model_3_lock"]).toMatchObject({
+			kind: "vehicle_cell",
+			entityId: "lock.tesla_model_3_lock",
+		});
 	});
 });

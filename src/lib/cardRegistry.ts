@@ -8,6 +8,7 @@ import {
 	Clock,
 	CloudSun,
 	DoorOpen,
+	Droplets,
 	Fan,
 	Gauge,
 	Hourglass,
@@ -17,14 +18,18 @@ import {
 	List,
 	Lock,
 	type LucideIcon,
+	MonitorSpeaker,
 	MousePointerClick,
 	Palette,
 	Play,
+	PlugZap,
 	Power,
+	Refrigerator,
 	Shield,
 	SlidersHorizontal,
 	Thermometer,
 	Trash2,
+	UserRound,
 	Users,
 	Zap,
 } from "lucide-react";
@@ -52,14 +57,18 @@ export type CardType =
 	| "climate"
 	| "cover"
 	| "entities"
+	| "ev_charger"
 	| "family"
 	| "fan"
+	| "fridge"
 	| "garbage_collection"
 	| "gauge"
 	| "light"
 	| "lock"
 	| "media_player"
+	| "nest_hub"
 	| "number"
+	| "person"
 	| "picture"
 	| "scene"
 	| "select"
@@ -70,7 +79,78 @@ export type CardType =
 	| "timer"
 	| "trigger"
 	| "vacuum"
+	| "water_heater"
 	| "weather";
+
+/**
+ * How a room cell should be drawn. `domain` keeps the per-domain card of the
+ * entity's own domain; every other kind names a composite card that owns more
+ * than one entity of the same appliance.
+ */
+export type RoomCellKind =
+	| "domain"
+	| "water_heater"
+	| "ev_charger"
+	| "vehicle_cell"
+	| "fridge"
+	| "nest_hub"
+	| "person"
+	| "group_light"
+	| "shortcut";
+
+/**
+ * One room cell, described without any entity id baked in: the resolver fills
+ * it from whatever a home exposes. Every secondary id is optional, and each
+ * card falls back to the primary entity's own attributes when it is missing.
+ */
+export interface RoomCellSpec {
+	kind: RoomCellKind;
+	entityId: string;
+	/**
+	 * Identity of the cell when it is not the entity it points at: two
+	 * shortcuts of one room share the room's light, so the entity id alone
+	 * would let one cell overwrite the other in `cellSpecs`.
+	 */
+	cellId?: string;
+	/** Lights of one group, toggled together. */
+	entityIds?: string[];
+	/** Any other entity of the same appliance the card may read. */
+	secondaryEntityIds?: string[];
+	temperatureSensorId?: string;
+	chargingBinaryId?: string;
+	targetNumberId?: string;
+	powerEntityId?: string;
+	/** Reading that names a station's own state, e.g. `..._status_description`. */
+	statusEntityId?: string;
+	toggleEntityId?: string;
+	currentLimitEntityId?: string;
+	doorEntityId?: string;
+	ecoSwitchEntityId?: string;
+	trackerEntityId?: string;
+	lastChangedEntityId?: string;
+	scheduleEntityId?: string;
+	tapTargetEntityId?: string;
+	startScriptEntityId?: string;
+	lockEntityId?: string;
+	leaveScriptEntityId?: string;
+	/** Player of a smart display: artwork, transport and volume. */
+	mediaPlayerEntityId?: string;
+	/** `sensor.<hub>_timers`, the reading that carries the timers list. */
+	timersEntityId?: string;
+	/** `sensor.<hub>_alarms`, the reading that carries the alarms list. */
+	alarmsEntityId?: string;
+	alarmVolumeEntityId?: string;
+	dndSwitchEntityId?: string;
+	rebootButtonEntityId?: string;
+	labelOverride?: string;
+	unavailableLabel?: string;
+	idleLabel?: string;
+	stateDisplay?: string;
+	/** Hours during which a boost timer cannot be started. */
+	lockedHours?: [number, number];
+	gender?: "m" | "f";
+	disableHoldModal?: boolean;
+}
 
 export interface CardConfig {
 	id: string;
@@ -83,6 +163,17 @@ export interface CardConfig {
 	/** Heating schedule and its target, shown as the room status line. */
 	statusEntityId?: string;
 	targetEntityId?: string;
+	/**
+	 * Header parts of a section. `undefined` reads as `true`, so a dashboard
+	 * saved before these existed keeps drawing its whole header.
+	 */
+	showTitle?: boolean;
+	showSubtitle?: boolean;
+	showStatus?: boolean;
+	/** Room this section belongs to, so its cells resolve to composite cards. */
+	roomKey?: string;
+	/** Pre-resolved cells, keyed by the entity that represents the cell. */
+	cellSpecs?: Record<string, RoomCellSpec>;
 	size: CardSize;
 }
 
@@ -96,6 +187,12 @@ export interface CardRegistryEntry {
 	relatedDomain?: string | string[];
 	relatedLabel?: string;
 	defaultSize: CardSize;
+	/**
+	 * How the add-card dialog opens for this type: on the devices of the home
+	 * (`default`, added in one click), on the devices with a tab back to the
+	 * entity list (`optional`), or on the entity list alone.
+	 */
+	deviceSelection?: "default" | "optional";
 }
 
 export const CARD_REGISTRY: CardRegistryEntry[] = [
@@ -122,6 +219,7 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		icon: Lightbulb,
 		domain: "light",
 		selectionMode: "single",
+		deviceSelection: "optional",
 		defaultSize: "control",
 	},
 	{
@@ -146,6 +244,7 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		icon: Thermometer,
 		domain: "climate",
 		selectionMode: "single",
+		deviceSelection: "optional",
 		defaultSize: "control",
 	},
 	{
@@ -154,6 +253,7 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		icon: Fan,
 		domain: "fan",
 		selectionMode: "single",
+		deviceSelection: "optional",
 		defaultSize: "control",
 	},
 	{
@@ -162,6 +262,7 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		icon: Blinds,
 		domain: "cover",
 		selectionMode: "single",
+		deviceSelection: "optional",
 		defaultSize: "control",
 	},
 	{
@@ -210,6 +311,7 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		icon: Lock,
 		domain: "lock",
 		selectionMode: "single",
+		deviceSelection: "optional",
 		defaultSize: "button",
 	},
 	{
@@ -218,6 +320,7 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		icon: Play,
 		domain: "media_player",
 		selectionMode: "single",
+		deviceSelection: "optional",
 		defaultSize: "feature",
 	},
 	{
@@ -260,6 +363,7 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		selectionMode: "single",
 		relatedDomain: "binary_sensor",
 		relatedLabel: "Capteur de mouvement (optionnel)",
+		deviceSelection: "optional",
 		defaultSize: "bigsquare",
 	},
 	{
@@ -279,6 +383,7 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		selectionMode: "single",
 		relatedDomain: "binary_sensor",
 		relatedLabel: "Capteurs de sécurité liés (optionnel)",
+		deviceSelection: "optional",
 		defaultSize: "control",
 	},
 	{
@@ -287,6 +392,7 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		icon: Bot,
 		domain: "vacuum",
 		selectionMode: "single",
+		deviceSelection: "optional",
 		defaultSize: "control",
 	},
 	{
@@ -346,7 +452,62 @@ export const CARD_REGISTRY: CardRegistryEntry[] = [
 		selectionMode: "single",
 		relatedDomain: ["sensor", "binary_sensor", "switch", "climate", "lock"],
 		relatedLabel: "Capteurs & commandes du véhicule (optionnel)",
+		deviceSelection: "default",
 		defaultSize: "bigsquare",
+	},
+	{
+		type: "water_heater",
+		label: "Ballon ECS",
+		icon: Droplets,
+		domain: "water_heater",
+		selectionMode: "single",
+		relatedDomain: ["sensor", "binary_sensor", "number", "select", "climate"],
+		relatedLabel: "Sondes & consigne du ballon (optionnel)",
+		deviceSelection: "default",
+		defaultSize: "button",
+	},
+	{
+		type: "ev_charger",
+		label: "Borne de recharge",
+		icon: PlugZap,
+		domain: ["sensor", "binary_sensor", "switch", "button", "number", "select"],
+		selectionMode: "single",
+		relatedDomain: ["sensor", "switch", "button", "number"],
+		relatedLabel: "Puissance & commande de la borne (optionnel)",
+		deviceSelection: "default",
+		defaultSize: "button",
+	},
+	{
+		type: "fridge",
+		label: "Appareil froid",
+		icon: Refrigerator,
+		domain: ["sensor", "binary_sensor", "switch", "climate"],
+		selectionMode: "single",
+		relatedDomain: ["sensor", "binary_sensor", "switch"],
+		relatedLabel: "Porte & mode éco (optionnel)",
+		deviceSelection: "default",
+		defaultSize: "button",
+	},
+	{
+		type: "nest_hub",
+		label: "Nest Hub / Écran",
+		icon: MonitorSpeaker,
+		domain: ["media_player", "sensor", "number", "switch"],
+		selectionMode: "single",
+		relatedDomain: ["media_player", "sensor", "number", "switch", "button"],
+		relatedLabel: "Minuteurs, alarmes & réglages du hub (optionnel)",
+		deviceSelection: "default",
+		defaultSize: "button",
+	},
+	{
+		type: "person",
+		label: "Personne",
+		icon: UserRound,
+		domain: "person",
+		selectionMode: "single",
+		relatedDomain: ["sensor", "device_tracker", "binary_sensor"],
+		relatedLabel: "Dernier changement & traceur (optionnel)",
+		defaultSize: "button",
 	},
 ];
 

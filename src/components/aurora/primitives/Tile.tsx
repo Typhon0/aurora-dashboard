@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { cn } from "../../../lib/utils";
 import { RingGauge } from "./RingGauge";
 
@@ -8,6 +8,8 @@ export interface TileProps {
 	value: string;
 	icon?: LucideIcon;
 	photo?: string;
+	/** Initial to draw when a person has no usable picture. */
+	monogram?: string;
 	badge?: string;
 	ring?: { fraction: number; label: string };
 	active?: boolean;
@@ -30,6 +32,7 @@ export function Tile({
 	value,
 	icon: Icon,
 	photo,
+	monogram,
 	badge,
 	ring,
 	active,
@@ -37,6 +40,9 @@ export function Tile({
 	onClick,
 	className,
 }: TileProps) {
+	const [brokenPhoto, setBrokenPhoto] = useState<string | undefined>(undefined);
+	const showPhoto = Boolean(photo) && brokenPhoto !== photo;
+
 	return (
 		<button
 			type="button"
@@ -53,12 +59,20 @@ export function Tile({
 			)}
 		>
 			<span className="flex items-start justify-between gap-2">
-				{photo ? (
+				{showPhoto ? (
 					<img
 						src={photo}
 						alt={label}
+						onError={() => setBrokenPhoto(photo)}
 						className="h-9 w-9 rounded-full object-cover"
 					/>
+				) : monogram ? (
+					<span
+						aria-hidden="true"
+						className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-sm font-semibold text-white/80"
+					>
+						{monogram}
+					</span>
 				) : Icon ? (
 					<Icon
 						className={cn("h-6 w-6 shrink-0", iconColorFor(active, disabled))}

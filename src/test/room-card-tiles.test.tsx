@@ -166,7 +166,7 @@ describe("room tiles", () => {
 		);
 
 		expect(screen.getByText("Réfrigérateur")).toBeInTheDocument();
-		expect(screen.getByText("Open")).toBeInTheDocument();
+		expect(screen.getByText("Ouvert")).toBeInTheDocument();
 		expect(screen.getByText("Température réfrigérateur")).toBeInTheDocument();
 		expect(screen.getByText("7.0")).toBeInTheDocument();
 	});
@@ -265,5 +265,71 @@ describe("room tiles", () => {
 
 		expect(screen.getByText("Lampe")).toBeInTheDocument();
 		expect(screen.queryByText("light.disparue")).toBeNull();
+	});
+
+	it("never prints a raw option state on a select card", () => {
+		renderAurora(
+			<AuroraAreaCard
+				title="Bureau"
+				entityIds={["select.lampe_bureau_power_on_behavior"] as never}
+			/>,
+			{
+				resetEntities: true,
+				entities: [
+					{
+						entity_id: "select.lampe_bureau_power_on_behavior",
+						state: "unknown",
+						attributes: {
+							friendly_name: "Lampe bureau power-on behavior",
+							options: ["on", "off", "unknown"],
+						},
+					},
+				],
+			},
+		);
+
+		expect(screen.queryByText("unknown")).toBeNull();
+		expect(screen.getByText("—")).toBeInTheDocument();
+	});
+
+	it("draws a monogram when a person has no picture", () => {
+		renderAurora(
+			<AuroraAreaCard title="Maison" entityIds={["person.zoe"] as never} />,
+			{
+				resetEntities: true,
+				entities: [
+					{
+						entity_id: "person.zoe",
+						state: "home",
+						attributes: { friendly_name: "Zoé" },
+					},
+				],
+			},
+		);
+
+		expect(screen.getByText("Z")).toBeInTheDocument();
+	});
+
+	it("falls back to the monogram when a person's picture fails to load", () => {
+		renderAurora(
+			<AuroraAreaCard title="Maison" entityIds={["person.emma"] as never} />,
+			{
+				resetEntities: true,
+				entities: [
+					{
+						entity_id: "person.emma",
+						state: "home",
+						attributes: {
+							friendly_name: "Emma",
+							entity_picture: "/broken.jpg",
+						},
+					},
+				],
+			},
+		);
+
+		fireEvent.error(screen.getByRole("img", { name: "Emma" }));
+		expect(screen.getByText("E")).toBeInTheDocument();
+		expect(screen.queryByRole("img", { name: "Emma" })).toBeNull();
 	});
 });

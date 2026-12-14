@@ -144,6 +144,8 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 	const isFullyOpen = displayClosure <= 1;
 
 	const handlePointerDown = (e: React.PointerEvent) => {
+		// Right/middle clicks only open the inspector, never start a drag.
+		if ("button" in e && typeof e.button === "number" && e.button !== 0) return;
 		isPointerDown.current = true;
 		startDragY.current = e.clientY;
 		startDragClosure.current = displayClosure;
@@ -171,7 +173,11 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 		}
 	};
 
-	const handlePointerUp = (_e: React.PointerEvent) => {
+	const handlePointerUp = (e: React.PointerEvent) => {
+		if (typeof e.button === "number" && e.button !== 0) {
+			isPointerDown.current = false;
+			return;
+		}
 		if (!isPointerDown.current) return;
 		isPointerDown.current = false;
 		if (isDragging) {
@@ -222,19 +228,24 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 				initial={{ opacity: 0, scale: 0.96 }}
 				animate={{ opacity: 1, scale: 1 }}
 				transition={{ duration: 0.4 }}
-				className="relative h-full select-none touch-none rounded-[32px] overflow-hidden bg-black"
+				className="relative h-full min-h-0 select-none touch-none rounded-[24px] overflow-hidden bg-black"
 				onPointerDown={handlePointerDown}
 				onPointerMove={handlePointerMove}
 				onPointerUp={handlePointerUp}
 				onPointerLeave={handlePointerLeave}
 				onPointerCancel={handlePointerLeave}
+				onContextMenu={(e) => {
+					e.preventDefault();
+					isPointerDown.current = false;
+					setOpen(true);
+				}}
 			>
 				<motion.div
 					whileHover={{ scale: 1.02 }}
 					whileTap={{ scale: 0.98 }}
 					className={cn(
-						"relative h-full w-full flex flex-col justify-between p-5 cursor-pointer group",
-						"bg-zinc-900/40 backdrop-blur-xl",
+						"relative h-full w-full min-h-0 flex flex-col justify-between p-4 cursor-pointer group overflow-hidden",
+						"bg-zinc-900/40",
 						"border border-white/10 ring-1 ring-white/5 ring-inset",
 						isDragging ? "cursor-ns-resize" : "",
 						className,
@@ -250,7 +261,7 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 								initial={{ opacity: 0 }}
 								animate={{ opacity: 1 }}
 								exit={{ opacity: 0 }}
-								className="absolute inset-0 pointer-events-none z-10 bg-black/10 backdrop-blur-[1px]"
+								className="absolute inset-0 pointer-events-none z-10 bg-black/10"
 							/>
 						)}
 					</AnimatePresence>
@@ -306,12 +317,12 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 						<div className="flex flex-col min-w-0">
 							<div className="flex items-baseline gap-1">
 								<motion.span
-									className="text-4xl font-light tracking-tight text-white drop-shadow-xl"
+									className="text-3xl font-light tracking-tight text-white drop-shadow-xl"
 									key={Math.round(displayClosure)}
 								>
 									{Math.round(displayClosure)}
 								</motion.span>
-								<span className="text-sm text-cyan-400 font-medium mb-1 drop-shadow-md">
+								<span className="text-base text-zinc-400 font-medium mb-1 drop-shadow-md">
 									%
 								</span>
 							</div>
@@ -330,9 +341,9 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 								)}
 							>
 								{isFullyClosed
-									? "Closed"
+									? "Fermé"
 									: isFullyOpen
-										? "Open"
+										? "Ouvert"
 										: `${Math.round(displayClosure)}%`}
 							</span>
 						</div>
@@ -358,9 +369,9 @@ export const AuroraCoverCard: React.FC<AuroraCoverCardProps> = ({
 						<h2 className="text-lg font-semibold text-white">{friendlyName}</h2>
 						<span className="text-sm text-zinc-500">
 							{isFullyClosed
-								? "Closed"
+								? "Fermé"
 								: isFullyOpen
-									? "Open"
+									? "Ouvert"
 									: `${Math.round(displayClosure)}% Closed`}
 						</span>
 						<button

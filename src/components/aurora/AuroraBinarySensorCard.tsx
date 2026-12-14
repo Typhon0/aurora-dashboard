@@ -72,8 +72,8 @@ const detectSensorType = (deviceClass?: string): SensorType => {
 			color: "text-cyan-400",
 			hex: "#22d3ee",
 			gradient: "from-cyan-500/20 to-transparent",
-			label: "Closed",
-			activeLabel: "Open",
+			label: "Fermé",
+			activeLabel: "Ouvert",
 		};
 	}
 	if (dc.includes("window")) {
@@ -84,8 +84,8 @@ const detectSensorType = (deviceClass?: string): SensorType => {
 			color: "text-blue-400",
 			hex: "#60a5fa",
 			gradient: "from-blue-500/20 to-transparent",
-			label: "Closed",
-			activeLabel: "Open",
+			label: "Fermé",
+			activeLabel: "Ouvert",
 		};
 	}
 	if (
@@ -100,8 +100,8 @@ const detectSensorType = (deviceClass?: string): SensorType => {
 			color: "text-amber-400",
 			hex: "#fbbf24",
 			gradient: "from-amber-500/20 to-transparent",
-			label: "Clear",
-			activeLabel: "Motion",
+			label: "Rien",
+			activeLabel: "Mouvement",
 		};
 	}
 	if (dc.includes("smoke") || dc.includes("gas") || dc.includes("heat")) {
@@ -112,7 +112,7 @@ const detectSensorType = (deviceClass?: string): SensorType => {
 			color: "text-red-500",
 			hex: "#ef4444",
 			gradient: "from-red-500/20 to-transparent",
-			label: "Safe",
+			label: "Sûr",
 			activeLabel: "DANGER",
 		};
 	}
@@ -124,8 +124,8 @@ const detectSensorType = (deviceClass?: string): SensorType => {
 			color: "text-blue-500",
 			hex: "#3b82f6",
 			gradient: "from-blue-500/20 to-transparent",
-			label: "Dry",
-			activeLabel: "Leak Detected",
+			label: "Sec",
+			activeLabel: "Fuite",
 		};
 	}
 	if (dc.includes("lock")) {
@@ -136,8 +136,8 @@ const detectSensorType = (deviceClass?: string): SensorType => {
 			color: "text-emerald-400",
 			hex: "#34d399",
 			gradient: "from-emerald-500/20 to-transparent",
-			label: "Locked",
-			activeLabel: "Unlocked",
+			label: "Verrouillé",
+			activeLabel: "Déverrouillé",
 		};
 	}
 
@@ -150,7 +150,7 @@ const detectSensorType = (deviceClass?: string): SensorType => {
 		hex: "#a1a1aa",
 		gradient: "from-zinc-500/20 to-transparent",
 		label: "Normal",
-		activeLabel: "Active",
+		activeLabel: "Actif",
 	};
 };
 
@@ -236,9 +236,9 @@ export const AuroraBinarySensorCard: React.FC<AuroraBinarySensorCardProps> = ({
 				whileTap={{ scale: 0.96 }}
 				onClick={handleOpen}
 				className={cn(
-					"relative flex flex-col justify-between p-5 cursor-pointer overflow-hidden group select-none h-full",
-					"rounded-[32px]", // Super-ellipse
-					"bg-zinc-900/40 backdrop-blur-3xl", // Thick Glass
+					"relative flex flex-col justify-between p-4 cursor-pointer overflow-hidden group select-none h-full min-h-0",
+					"rounded-[24px]", // Super-ellipse
+					"bg-zinc-900/40", // Tinted glass, no blur pass
 					"border border-white/5 ring-1 ring-white/10 ring-inset",
 					"shadow-xl shadow-black/20",
 					className,
@@ -275,7 +275,7 @@ export const AuroraBinarySensorCard: React.FC<AuroraBinarySensorCardProps> = ({
 
 				{/* Header: Minimal Icon + Label */}
 				<div className="relative z-10 flex justify-between items-start pointer-events-none">
-					<div className="flex items-center gap-2.5">
+					<div className="flex min-w-0 flex-1 items-center gap-2.5">
 						<Icon
 							className={cn(
 								"w-5 h-5 transition-colors duration-300",
@@ -285,7 +285,7 @@ export const AuroraBinarySensorCard: React.FC<AuroraBinarySensorCardProps> = ({
 							)}
 							strokeWidth={2}
 						/>
-						<span className="text-sm font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors truncate max-w-[120px]">
+						<span className="text-sm font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors min-w-0 truncate">
 							{friendlyName.replace(" Binary Sensor", "")}
 						</span>
 					</div>
@@ -308,17 +308,17 @@ export const AuroraBinarySensorCard: React.FC<AuroraBinarySensorCardProps> = ({
 				</div>
 
 				{/* Value Display */}
-				<div className="relative z-10 mt-auto pl-0.5 pointer-events-none">
-					<div className="flex items-baseline gap-2 group-hover:-translate-y-1 transition-transform duration-500 ease-out">
+				<div className="relative z-10 mt-auto min-h-0 overflow-hidden pl-0.5 pointer-events-none">
+					<div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 group-hover:-translate-y-1 transition-transform duration-500 ease-out">
 						<motion.span
-							className="text-4xl font-light tracking-tight text-white/90 capitalize"
+							className="text-2xl @[220px]:text-3xl font-light tracking-tight text-white/90 capitalize"
 							key={String(isActive)}
 							initial={{ scale: 1.05, opacity: 0.8 }}
 							animate={{ scale: 1, opacity: 1 }}
 						>
 							{isActive ? config.activeLabel : config.label}
 						</motion.span>
-						<span className="text-xs font-medium text-zinc-500 mb-1.5 bg-white/5 px-1.5 py-0.5 rounded-md backdrop-blur-sm border border-white/5">
+						<span className="shrink-0 text-xs font-medium text-zinc-500 bg-white/5 px-1.5 py-0.5 rounded-md border border-white/5">
 							{timeSince}
 						</span>
 					</div>

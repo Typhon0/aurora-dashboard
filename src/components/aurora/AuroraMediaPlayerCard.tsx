@@ -10,9 +10,10 @@ import {
 	SkipForward,
 	Tv,
 } from "lucide-react";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { brandIcon } from "../../lib/entityIcon";
+import { resolveHaAssetUrl } from "../../lib/runtimeConfig";
 import { cn } from "../../lib/utils";
 import { Card } from "../ui/card";
 
@@ -31,18 +32,25 @@ export function AuroraMediaPlayerCard({
 }: AuroraMediaPlayerCardProps) {
 	const entity = useEntity(entityId);
 	const mp = useService("media_player");
+	const [brokenPicture, setBrokenPicture] = useState<string | undefined>(
+		undefined,
+	);
 
 	const isPlaying = entity.state === "playing";
 	const isIdle = entity.state === "idle" || entity.state === "off";
 
 	// Media information
-	const mediaTitle = entity.attributes.media_title || "Not Playing";
+	const mediaTitle = entity.attributes.media_title || "Rien en lecture";
 	const mediaArtist = entity.attributes.media_artist || "";
 	const mediaSeries = entity.attributes.media_series_title || "";
 	const mediaSeason = entity.attributes.media_season;
 	const mediaEpisode = entity.attributes.media_episode;
 	const mediaContentType = entity.attributes.media_content_type || "";
-	const entityPicture = entity.attributes.entity_picture;
+	const entityPicture = resolveHaAssetUrl(entity.attributes.entity_picture);
+	// A session the media server already dropped still publishes its artwork:
+	// hide the `<img>` that failed rather than printing its alt text over the
+	// play button and the source badge.
+	const showPicture = Boolean(entityPicture) && brokenPicture !== entityPicture;
 	const appName = entity.attributes.app_name || "";
 	const brand = brandIcon({
 		appName: String(entity.attributes.app_name ?? ""),
@@ -114,6 +122,7 @@ export function AuroraMediaPlayerCard({
 		return (
 			<Card
 				onClick={playPause}
+				onContextMenu={(e) => e.preventDefault()}
 				className={cn(
 					"relative overflow-hidden border-0 h-full flex flex-col justify-between gap-0 p-3 cursor-pointer",
 					className,
@@ -121,17 +130,18 @@ export function AuroraMediaPlayerCard({
 			>
 				{/* Artwork, or the gradient the wall already knows */}
 				<div className="absolute inset-0 bg-zinc-900">
-					{entityPicture ? (
+					{showPicture ? (
 						<>
 							<img
 								src={entityPicture}
 								alt={mediaTitle}
+								onError={() => setBrokenPicture(entityPicture)}
 								className="h-full w-full object-cover"
 							/>
 							<div className="absolute inset-0 bg-black/45" />
 						</>
 					) : (
-						<div className="h-full w-full bg-gradient-to-br from-indigo-900 to-purple-900">
+						<div className="h-full w-full bg-zinc-800">
 							<div className="flex h-full w-full items-center justify-center">
 								<MediaIcon className="w-16 h-16 text-white/10" />
 							</div>
@@ -182,13 +192,15 @@ export function AuroraMediaPlayerCard({
 					className,
 				)}
 				onClick={playPause}
+				onContextMenu={(e) => e.preventDefault()}
 			>
 				{/* Background (Blurred) */}
 				<div className="absolute inset-0">
-					{entityPicture ? (
+					{showPicture ? (
 						<img
 							src={entityPicture}
 							alt="Cover"
+							onError={() => setBrokenPicture(entityPicture)}
 							className="w-full h-full object-cover scale-110 opacity-35"
 						/>
 					) : (
@@ -201,8 +213,12 @@ export function AuroraMediaPlayerCard({
 				<div className="relative h-full flex flex-col items-center justify-center p-4">
 					{/* Small Cover Icon */}
 					<div className="w-10 h-10 rounded-lg overflow-hidden shadow-lg mb-3 bg-zinc-800">
-						{entityPicture ? (
-							<img src={entityPicture} className="w-full h-full object-cover" />
+						{showPicture ? (
+							<img
+								src={entityPicture}
+								onError={() => setBrokenPicture(entityPicture)}
+								className="w-full h-full object-cover"
+							/>
 						) : (
 							<div className="w-full h-full flex items-center justify-center">
 								<MediaIcon className="w-5 h-5 text-white/50" />
@@ -230,6 +246,7 @@ export function AuroraMediaPlayerCard({
 	if (variant === "wide") {
 		return (
 			<Card
+				onContextMenu={(e) => e.preventDefault()}
 				className={cn(
 					"relative overflow-hidden border-0 h-full flex flex-row gap-0",
 					className,
@@ -237,8 +254,12 @@ export function AuroraMediaPlayerCard({
 			>
 				{/* Left: Cover Art (Square) */}
 				<div className="aspect-square h-full relative shrink-0">
-					{entityPicture ? (
-						<img src={entityPicture} className="w-full h-full object-cover" />
+					{showPicture ? (
+						<img
+							src={entityPicture}
+							onError={() => setBrokenPicture(entityPicture)}
+							className="w-full h-full object-cover"
+						/>
 					) : (
 						<div className="w-full h-full bg-zinc-800 flex items-center justify-center">
 							<MediaIcon className="w-10 h-10 text-white/20" />
@@ -294,6 +315,7 @@ export function AuroraMediaPlayerCard({
 	// 3. Immersive (2x2) - Full Cover Layout
 	return (
 		<Card
+			onContextMenu={(e) => e.preventDefault()}
 			className={cn(
 				"animate-fade-pop overflow-hidden flex flex-col border-0 relative h-full",
 				className,
@@ -301,11 +323,12 @@ export function AuroraMediaPlayerCard({
 		>
 			{/* Full Artwork Background */}
 			<div className="absolute inset-0 bg-zinc-900">
-				{entityPicture ? (
+				{showPicture ? (
 					<>
 						<img
 							src={entityPicture}
 							alt={mediaTitle}
+							onError={() => setBrokenPicture(entityPicture)}
 							className="w-full h-full object-cover"
 						/>
 						<div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
@@ -319,12 +342,12 @@ export function AuroraMediaPlayerCard({
 
 			{/* Top Bar: App Icon/Name */}
 			<div className="absolute top-0 left-0 right-0 p-5 flex justify-between items-start z-10">
-				<div className="px-2 py-1 rounded-md bg-black/30 backdrop-blur-md text-[10px] uppercase tracking-wider font-bold text-white/70 border border-white/5 flex items-center gap-1.5">
+				<div className="px-2 py-1 rounded-md bg-black/70 text-[10px] uppercase tracking-wider font-bold text-white/70 border border-white/5 flex items-center gap-1.5">
 					<AppIcon className="w-3 h-3" aria-hidden="true" />
 					{brand.label || appName || "Media"}
 				</div>
 				{/* Like/Heart Button (Mock) */}
-				<button className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white transition-colors backdrop-blur-md">
+				<button className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white transition-colors">
 					<Heart className="w-4 h-4" />
 				</button>
 			</div>

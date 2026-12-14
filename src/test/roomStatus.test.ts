@@ -13,6 +13,8 @@ describe("describeRoomStatus", () => {
 
 	it("degrades gracefully", () => {
 		expect(describeRoomStatus("on", "")).toBe("Planning actif");
+		expect(describeRoomStatus("on", "unknown", "°C")).toBe("Planning actif");
+		expect(describeRoomStatus("", "unavailable", "°C")).toBe("");
 		expect(describeRoomStatus("", "21.5", "°C")).toBe("Consigne 21.5°C");
 		expect(describeRoomStatus("", "", undefined)).toBe("");
 	});

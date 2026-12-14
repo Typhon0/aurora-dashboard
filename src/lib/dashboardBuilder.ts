@@ -4,9 +4,20 @@ import {
 	type CardConfig,
 	type CardSize,
 	type CardType,
+	type RoomCellSpec,
 } from "./cardRegistry";
-import { groupByRoom, isMeaningfulName, type Room } from "./rooms";
-import { findVehicleStems } from "./vehicle";
+import {
+	resolveRoomCells,
+	toCellSpecRecord,
+	vehicleRoomCells,
+} from "./roomCellSpecs";
+import {
+	groupByRoom,
+	heatingLinkFor,
+	isMeaningfulName,
+	type Room,
+} from "./rooms";
+import { findVehicleStems, vehicleEntityIds } from "./vehicle";
 
 const SIZE_BY_TYPE = new Map<CardType, CardSize>(
 	CARD_REGISTRY.map((entry) => [entry.type, entry.defaultSize]),
@@ -63,6 +74,8 @@ const entityDomain = (entity: HassEntity) =>
 
 const entitySlug = (entity: HassEntity) => entity.entity_id.split(".")[1] ?? "";
 
+const normalize = (value: string) => value.toLowerCase();
+
 const friendlyName = (entity: HassEntity): string | undefined => {
 	const name = entity.attributes.friendly_name;
 	return typeof name === "string" && name.trim() ? name.trim() : undefined;
@@ -95,18 +108,58 @@ function makeCard(
 }
 
 /**
- * A room is always a 2×3 block: four real cards need the 465×550 tall shape,
- * and the rest of the room's entities overflow into the room sheet.
+ * The roles the `Média` section reads from the entity store rather than from a
+ * room bucket: the conditional selector, the media server's now-playing sensor
+ * and the artwork sensor. Matched by slug shape, never by a fixed entity id.
  */
-const roomCard = (room: Room): CardConfig => ({
-	id: `area-${room.key}`,
-	type: "area",
-	entityId: room.entityIds[0] ?? "",
-	entityIds: room.entityIds,
-	title: room.name,
-	subtitle: room.subtitle,
-	size: "tall",
-});
+function mediaAuxiliaries(
+	entities: Record<string, HassEntity>,
+): string[] | undefined {
+	const all = Object.values(entities);
+	const find = (domain: string, pattern: RegExp) =>
+		all.find(
+			(entity) =>
+				entityDomain(entity) === domain &&
+				pattern.test(normalize(entitySlug(entity))),
+		)?.entity_id;
+	const ids = [
+		find("select", /conditional|media_source|source/),
+		find("sensor", /jellyfin|now_playing|playing/),
+		find("sensor", /artwork|poster|jaquette|media_image/),
+	].filter((id): id is string => Boolean(id));
+	return ids.length > 0 ? ids : undefined;
+}
+
+/**
+ * A room is always a 2×3 block: four real cards need the 465×550 tall shape,
+ * and the rest of the room's entities overflow into the room sheet. Its cells
+ * are resolved here, where the whole entity store is available, so a probe is
+ * paired with the boiler it belongs to.
+ */
+const roomCard = (
+	room: Room,
+	entities: Record<string, HassEntity>,
+	vehicleSpecs: RoomCellSpec[] = [],
+): CardConfig => {
+	const cellSpecs = toCellSpecRecord([
+		...resolveRoomCells(room.key, room.entityIds, entities),
+		...vehicleSpecs,
+	]);
+	const related = room.key === "media" ? mediaAuxiliaries(entities) : undefined;
+	return {
+		id: `area-${room.key}`,
+		type: "area",
+		entityId: room.entityIds[0] ?? "",
+		entityIds: room.entityIds,
+		title: room.name,
+		subtitle: room.subtitle,
+		size: "tall",
+		roomKey: room.key,
+		...(cellSpecs ? { cellSpecs } : {}),
+		...(related ? { relatedEntityIds: related } : {}),
+		...heatingLinkFor(entities, room.key),
+	};
+};
 
 /**
  * Turns the live entity store into a first dashboard. A home with recognisable
@@ -123,13 +176,7 @@ export function buildDashboardFromEntities(
 		a.entity_id.localeCompare(b.entity_id),
 	);
 	const stems = findVehicleStems(all);
-	const vehicleIds = new Set(
-		all
-			.filter((entity) =>
-				stems.some((stem) => entitySlug(entity).includes(stem)),
-			)
-			.map((entity) => entity.entity_id),
-	);
+	const vehicleIds = vehicleEntityIds(all);
 
 	const byDomain = (domain: string) =>
 		all.filter(
@@ -142,15 +189,20 @@ export function buildDashboardFromEntities(
 
 	const cards: CardConfig[] = [];
 	const used = new Set<string>();
+	/** Entities already drawn by a card, so the fallback never repeats one. */
+	const shown = new Set<string>();
 
 	const push = (card: CardConfig) => {
 		if (cards.length >= maxCards || used.has(card.id)) return;
 		used.add(card.id);
+		shown.add(card.entityId);
+		for (const id of card.entityIds ?? []) shown.add(id);
 		cards.push(card);
 	};
 
 	const take = (domain: string, type: CardType, cap: number) => {
 		for (const entity of byDomain(domain).slice(0, cap)) {
+			if (shown.has(entity.entity_id)) continue;
 			push(makeCard(entity, type));
 		}
 	};
@@ -167,11 +219,23 @@ export function buildDashboardFromEntities(
 	take("lock", "lock", CAPS.lock);
 
 	const rooms = groupByRoom(entities);
+	// A car whose entities name a room already sits in that room; only the
+	// others still need a standalone card, or the wall would show two.
+	const vehicleCells = vehicleRoomCells(entities);
+	const specsFor = (roomKey: string) =>
+		vehicleCells
+			.filter((cell) => cell.roomKey === roomKey)
+			.map((cell) => cell.spec);
 	for (const room of rooms) {
-		push(roomCard(room));
+		push(roomCard(room, entities, specsFor(room.key)));
 	}
 
-	const [vehicleStem] = stems;
+	const roomedStems = new Set(
+		vehicleCells
+			.filter((cell) => rooms.some((room) => room.key === cell.roomKey))
+			.map((cell) => cell.stem),
+	);
+	const vehicleStem = stems.find((stem) => !roomedStems.has(stem));
 	if (vehicleStem) {
 		const vehicle = all.filter((entity) =>
 			entitySlug(entity).includes(vehicleStem),
@@ -212,7 +276,7 @@ export function buildDashboardFromEntities(
 			for (const entity of byDomain("sensor")) {
 				if (taken >= cap) break;
 				if (deviceClass(entity) !== wantedClass || !numeric(entity)) continue;
-				if (used.has(`sensor-${entity.entity_id.replace(".", "-")}`)) continue;
+				if (shown.has(entity.entity_id)) continue;
 				push(makeCard(entity, "sensor"));
 				taken += 1;
 			}
@@ -223,6 +287,7 @@ export function buildDashboardFromEntities(
 			for (const entity of byDomain("binary_sensor")) {
 				if (binaryTaken >= CAPS.binary_sensor) break;
 				if (deviceClass(entity) !== wantedClass) continue;
+				if (shown.has(entity.entity_id)) continue;
 				const before = cards.length;
 				push(makeCard(entity, "binary_sensor"));
 				if (cards.length > before) binaryTaken += 1;
@@ -240,6 +305,7 @@ export function buildDashboardFromEntities(
 			) {
 				break;
 			}
+			if (shown.has(entity.entity_id)) continue;
 			if (switchPattern.test(entity.entity_id)) {
 				push(makeCard(entity, "switch"));
 			}
@@ -260,7 +326,18 @@ export function buildRoomWallDashboard(
 	entities: Record<string, HassEntity>,
 	maxCards = WALL_ROOMS,
 ): CardConfig[] {
-	return groupByRoom(entities).slice(0, maxCards).map(roomCard);
+	const vehicleCells = vehicleRoomCells(entities);
+	return groupByRoom(entities)
+		.slice(0, maxCards)
+		.map((room) =>
+			roomCard(
+				room,
+				entities,
+				vehicleCells
+					.filter((cell) => cell.roomKey === room.key)
+					.map((cell) => cell.spec),
+			),
+		);
 }
 
 /**
@@ -273,4 +350,52 @@ export function buildFirstRunDashboard(
 ): CardConfig[] {
 	const wall = buildRoomWallDashboard(entities);
 	return wall.length > 0 ? wall : buildDashboardFromEntities(entities);
+}
+
+/** The room-owned fields of a section, as the builder derives them today. */
+export type RoomSectionFields = Pick<
+	CardConfig,
+	| "entityId"
+	| "entityIds"
+	| "cellSpecs"
+	| "relatedEntityIds"
+	| "statusEntityId"
+	| "targetEntityId"
+>;
+
+/**
+ * Re-reads one room section from the live store, the way a first run would
+ * build it: an entity Home Assistant gained since the section was saved (a new
+ * display, a boiler probe) is resolved into its composite cell instead of
+ * waiting for a hand-written spec. Returns `null` when the room has no entity
+ * left, so the caller never wipes a section with an empty rebuild.
+ */
+export function rebuildRoomSectionFromEntities(
+	roomKey: string,
+	entities: Record<string, HassEntity>,
+): RoomSectionFields | null {
+	const room = groupByRoom(entities).find(
+		(candidate) => candidate.key === roomKey,
+	);
+	if (!room) return null;
+
+	const vehicleSpecs = vehicleRoomCells(entities)
+		.filter((cell) => cell.roomKey === roomKey)
+		.map((cell) => cell.spec);
+	const rebuilt = roomCard(room, entities, vehicleSpecs);
+
+	return {
+		entityId: rebuilt.entityId,
+		entityIds: rebuilt.entityIds,
+		...(rebuilt.cellSpecs ? { cellSpecs: rebuilt.cellSpecs } : {}),
+		...(rebuilt.relatedEntityIds
+			? { relatedEntityIds: rebuilt.relatedEntityIds }
+			: {}),
+		...(rebuilt.statusEntityId
+			? { statusEntityId: rebuilt.statusEntityId }
+			: {}),
+		...(rebuilt.targetEntityId
+			? { targetEntityId: rebuilt.targetEntityId }
+			: {}),
+	};
 }

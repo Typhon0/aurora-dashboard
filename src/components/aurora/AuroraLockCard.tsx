@@ -176,10 +176,7 @@ export const AuroraLockCard: React.FC<Props> = ({
 		if (isTransitioning) {
 			return rawState === "locking" ? "Verrouillage..." : "Déverrouillage...";
 		}
-		if (detectedVariant === "default" || detectedVariant === "child") {
-			return isUnlocked ? "Ouvert" : "Verrouillé";
-		}
-		return isUnlocked ? "Ouvert" : "Fermé";
+		return isUnlocked ? "Déverrouillé" : "Verrouillé";
 	};
 
 	const getSecondaryText = () => {
@@ -196,16 +193,17 @@ export const AuroraLockCard: React.FC<Props> = ({
 			case "child":
 				return "Sécurité";
 			default:
-				return "Smart Lock";
+				return "Serrure";
 		}
 	};
 
 	return (
 		<Card
 			className={cn(
-				"group relative flex flex-col h-full justify-between overflow-hidden p-4 select-none touch-none transition-all duration-300",
+				"group relative flex flex-col h-full min-h-0 justify-between overflow-hidden p-4 select-none touch-none transition-all duration-300",
 				"rounded-[24px]",
-				"bg-zinc-900/40 backdrop-blur-3xl",
+				// `Card` ships `backdrop-blur-[40px]`; the wall owns its blur budget.
+				"bg-zinc-900/40 backdrop-blur-none",
 				"ring-1 ring-white/10 ring-inset",
 				"border border-white/5",
 				"shadow-xl shadow-black/20",
@@ -262,7 +260,7 @@ export const AuroraLockCard: React.FC<Props> = ({
 				</span>
 			</div>
 
-			<div className="relative z-10 mt-auto">
+			<div className="relative z-10 mt-auto min-h-0 overflow-hidden">
 				<div className="flex items-center gap-2">
 					<h3 className="font-semibold text-white text-[15px] leading-snug line-clamp-1 tracking-wide">
 						{titleOverride || entity.attributes.friendly_name || "Appareil"}

@@ -143,7 +143,10 @@ export function resolveVehicleSnapshot(
 			continue;
 		}
 
-		if (snapshot.batteryPct === undefined && /battery|soc/.test(lower)) {
+		if (
+			snapshot.batteryPct === undefined &&
+			/battery|batterie|soc/.test(lower)
+		) {
 			const value = numericState(entity);
 			if (value !== undefined) snapshot.batteryPct = value;
 			continue;
@@ -155,7 +158,13 @@ export function resolveVehicleSnapshot(
 			continue;
 		}
 
-		if (!snapshot.charging && /charging|charge/.test(lower)) {
+		// A session bill or a kWh total also says "charge": it is a cost, not a
+		// state, so it must never switch the tile to "En charge".
+		if (
+			!snapshot.charging &&
+			/charging|charge|recharge/.test(lower) &&
+			!/cout|cost|kwh|eur|price|prix/.test(lower)
+		) {
 			snapshot.charging = CHARGING_STATES.has(state);
 			continue;
 		}
@@ -267,14 +276,115 @@ export function findVehicleStems(entities: HassEntity[]): string[] {
 	return stems;
 }
 
+const normalizeSlug = (value: string): string =>
+	value
+		.toLowerCase()
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "");
+
+const slugTokens = (value: string): string[] =>
+	normalizeSlug(value)
+		.split(/[^a-z0-9]+/)
+		.filter(Boolean);
+
+/**
+ * Words every vehicle slug carries, so they never identify one car. A car named
+ * `car` or `voiture` is recognised by its own stem only, never by a house
+ * sensor that happens to mention "voiture".
+ */
+const GENERIC_VEHICLE_TOKENS = new Set([
+	"car",
+	"cars",
+	"auto",
+	"voiture",
+	"voitures",
+	"vehicule",
+	"vehicle",
+	"ve",
+	"ev",
+	"model",
+	"modele",
+]);
+
+/** Readings a car owns, as opposed to the bills and rooms that mention it. */
+const VEHICLE_READING_TOKENS = new Set([
+	"battery",
+	"batterie",
+	"soc",
+	"range",
+	"autonomie",
+	"autonomy",
+	"charge",
+	"charging",
+	"recharge",
+	"charger",
+	"plug",
+	"cable",
+	"odometer",
+	"mileage",
+	"km",
+	"lock",
+	"locked",
+	"verrou",
+	"verrouillage",
+	"tyre",
+	"tire",
+	"pneu",
+	"precond",
+	"preconditioning",
+	"climate",
+	"climatisation",
+	"temperature",
+	"inside",
+	"interior",
+]);
+
+/** The words of a stem that name one car, without its generic vehicle nouns. */
+function stemAliases(stem: string): string[] {
+	return slugTokens(stem).filter(
+		(token) =>
+			token.length >= 3 &&
+			!/^\d+$/.test(token) &&
+			!GENERIC_VEHICLE_TOKENS.has(token),
+	);
+}
+
+/**
+ * The vehicle an entity belongs to. A car's modules share its stem, but a
+ * `VE` integration often names its readings after the car instead
+ * (`sensor.ve_autonomie_tesla`): a reading that carries one of the car's own
+ * words links to it, while a bill that only mentions the brand keeps its card.
+ */
+export function vehicleStemOf(
+	entityId: string,
+	stems: readonly string[],
+): string | undefined {
+	if (stems.length === 0) return undefined;
+	const dot = entityId.indexOf(".");
+	const slug = normalizeSlug(dot < 0 ? entityId : entityId.slice(dot + 1));
+	const owned = stems
+		.filter((stem) => {
+			const normalized = normalizeSlug(stem);
+			return slug === normalized || slug.startsWith(`${normalized}_`);
+		})
+		.sort((a, b) => b.length - a.length || a.localeCompare(b));
+	if (owned.length > 0) return owned[0];
+
+	const tokens = new Set(slugTokens(slug));
+	if (![...tokens].some((token) => VEHICLE_READING_TOKENS.has(token))) {
+		return undefined;
+	}
+	return stems
+		.filter((stem) => stemAliases(stem).some((alias) => tokens.has(alias)))
+		.sort((a, b) => b.length - a.length || a.localeCompare(b))[0];
+}
+
 export function vehicleEntityIds(entities: HassEntity[]): Set<string> {
 	const stems = findVehicleStems(entities);
 	if (stems.length === 0) return new Set();
 	return new Set(
 		entities
-			.filter((entity) =>
-				stems.some((stem) => entitySlug(entity).includes(stem)),
-			)
+			.filter((entity) => vehicleStemOf(entity.entity_id, stems) !== undefined)
 			.map((entity) => entity.entity_id),
 	);
 }

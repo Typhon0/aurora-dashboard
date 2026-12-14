@@ -34,3 +34,10 @@
 	display: none;
 	/* We disable resizing for now to keep fixed tiles */
 }
+
+/* While a standalone card is dragged over the wall, the drop target speaks for
+   itself: the grid's own placeholder would read as a second destination. */
+.aurora-drop-active .react-grid-placeholder {
+	opacity: 0 !important;
+	transition: none !important;
+}
